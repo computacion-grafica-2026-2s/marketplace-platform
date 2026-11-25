@@ -2,7 +2,7 @@
 
 DDL: [`schema.sql`](schema.sql). Previous parts: [core](01-erd-core.md), [BOM and DAG](02-bom-operations-dag.md). Lifecycles: [state machines](04-state-machines.md).
 
-> **Validation status:** `schema.sql` has been reviewed against this dictionary by hand. It has **not yet been executed against a PostgreSQL server** (no database was available when it was written). Run `psql -v ON_ERROR_STOP=1 -f schema.sql` against an empty PostgreSQL 14+ database before relying on it.
+> **Validation status:** `schema.sql` was reviewed against this dictionary and **executed on PostgreSQL 16** (`psql -v ON_ERROR_STOP=1`). It creates 21 tables, 9 triggers and 67 indexes. A 13-case behavior test confirmed: case-insensitive unique email, `reserved <= on_hand`, `planned + missing = required`, snapshot immutability after `GENERATING_CAD` (including price), `quotation_materials` immutability after `SENT`, one order per quotation, unique job idempotency key, `PROCESSING` requires a lock, invalid status rejected, and `updated_at` trigger. It has not been tested on PostgreSQL 14 or 15.
 
 ## Full-schema ERD
 

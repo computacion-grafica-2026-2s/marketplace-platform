@@ -81,6 +81,18 @@ erDiagram
 | is_active | BOOLEAN | no | true | | Soft disable |
 | created_at, updated_at | TIMESTAMPTZ | no | `now()` | `updated_at` set by trigger | Audit |
 
+### `refresh_tokens`
+
+| Column | Type | Null | Constraint | Purpose |
+|---|---|---|---|---|
+| id | UUID | no | PK | |
+| user_id | UUID | no | FK to users, CASCADE | Owner |
+| family_id | UUID | no | indexed | Groups tokens from one login. Reuse of a replaced token revokes the whole family |
+| token_hash | BYTEA | no | unique | SHA-256 of the random token. The raw token lives only in the cookie |
+| expires_at | TIMESTAMPTZ | no | `> created_at` | |
+| used_at, revoked_at | TIMESTAMPTZ | yes | | Set on rotation or logout |
+| created_at | TIMESTAMPTZ | no | | |
+
 ### `products`
 
 | Column | Type | Null | Default | Constraint | Purpose |

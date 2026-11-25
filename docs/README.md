@@ -25,6 +25,7 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 | P3d | [Error, retry, idempotency and security policy](phase3/04-reliability-and-security-policy.md) | Task 12 |
 | P4 | [Repositories and operations](phase4/01-repositories-and-operations.md), [`compose/`](../compose/), [env examples](../env-examples/) | Task 13 |
 | 99 | [Consistency review, risks, roadmap](99-review-risks-roadmap.md) | Task 14 |
+| AP | [Agent prompts and steering files for implementation](agent-prompts/README.md) | Handoff |
 
 ## Reading order
 

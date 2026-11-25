@@ -33,6 +33,22 @@ CREATE TABLE users (
 );
 CREATE UNIQUE INDEX ux_users_email_lower ON users (lower(email));
 
+-- Rotating refresh tokens. Only the SHA-256 hash is stored. A reused (already replaced) token
+-- revokes the whole family.
+CREATE TABLE refresh_tokens (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    family_id   UUID        NOT NULL,
+    token_hash  BYTEA       NOT NULL UNIQUE,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ,
+    revoked_at  TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (expires_at > created_at)
+);
+CREATE INDEX ix_refresh_tokens_user   ON refresh_tokens (user_id);
+CREATE INDEX ix_refresh_tokens_family ON refresh_tokens (family_id);
+
 -- ---------------------------------------------------------------------
 -- 2. Product catalog and configuration
 -- ---------------------------------------------------------------------

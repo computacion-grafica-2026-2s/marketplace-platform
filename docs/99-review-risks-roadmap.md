@@ -14,7 +14,7 @@ Checks run across the document set:
 | JSON Schemas are valid and the 11 examples (4 valid, 7 invalid) behave as expected | Pass |
 | Compose file passes `docker compose config` | Pass |
 | Every documented environment variable exists in an example file | Pass (38 of 38) |
-| `schema.sql` executes on PostgreSQL | **Not verified.** No database server was available (Docker daemon not running) |
+| `schema.sql` executes on PostgreSQL | Pass on PostgreSQL 16: 21 tables, 9 triggers, 67 indexes, 13 constraint and trigger behavior tests |
 | Mermaid diagrams render | **Not verified.** Reviewed by eye only |
 
 ### Inconsistencies found and fixed during the review
@@ -45,7 +45,7 @@ Checks run across the document set:
 | R7 | Stock data drifts from reservations | Medium | Medium | Reconciliation query and monitoring check, all stock writes in audited transactions |
 | R8 | Placeholder data leaks into production | Medium | High | Placeholder labels, seed split into reference and sample data, launch checklist item to replace them |
 | R9 | PostgreSQL queue limits or stuck jobs | Low | Medium | `SKIP LOCKED`, stuck-job recovery, retry limits, dead-job monitoring. Revisit only if load demands |
-| R10 | Schema draft has errors because it was never executed | Medium | Low | CI job applies `schema.sql` to an empty PostgreSQL. Alembic migration check once the backend exists |
+| R10 | Schema draft drifts from the Alembic migrations or fails on another PostgreSQL version | Low | Low | Schema verified on PostgreSQL 16. CI applies `schema.sql` to an empty PostgreSQL and checks migration drift once the backend exists |
 | R11 | Personal data (addresses, emails) retained too long | Medium | Medium | Retention decision for `jobs`, `email_logs` and destinations. No personal data in job payloads or logs |
 | R12 | Temporary PDF disk growth or exposure | Low | Medium | Random names, private directory, retention sweep, orphan cleanup |
 | R13 | Estimate treated as a delivery commitment | Medium | Medium | Disclaimer in email and API (`estimate_disclaimer`), transport described as an approximation |
@@ -103,5 +103,4 @@ Gaps (deliberate): SQLAlchemy models, Alembic migration, FastAPI skeleton, detai
 - [ ] Decide the open points in section 1 (customer-visible price lines, expiry basis, CAD transport option, order cancellation).
 - [ ] Provide real product parameters, BOMs, materials, durations, rates and transport data when available. Until then all data is placeholder.
 - [ ] Approve the pricing structure, or supply the business's own costing method (A-03).
-- [ ] Run `schema.sql` on a PostgreSQL 14+ database and confirm it applies cleanly.
 - [ ] Approve the backlog order in section 3.

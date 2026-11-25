@@ -106,6 +106,8 @@ Goal: a new developer runs everything **without Inventor**.
    └── marketplace-cad-worker/
    ```
 
+   The platform folder may have any name. Only its position matters, because the Compose build paths (`../../marketplace-backend` and so on, relative to `compose/`) expect the three application repos in the **same parent folder** as the platform folder. For example, on the original author's machine the platform repo is cloned into `comp_grafica/marketplace_proj` and the others into `comp_grafica/marketplace-backend`, `comp_grafica/marketplace-frontend` and `comp_grafica/marketplace-cad-worker`.
+
 2. In `marketplace-platform`: copy `compose/.env.example` to `compose/.env`, and copy each file in `env-examples/` to `compose/env/<name>.env` (`backend`, `frontend`, `cad-worker`). Replace every `replace_me`.
 3. Start the stack: `docker compose -f compose/docker-compose.yml up --build`. It runs PostgreSQL, Mailpit, migrations and seed, backend, quotation worker, email worker, mock CAD worker and frontend.
 4. Open the frontend at `http://localhost:3000`, the API docs at `http://localhost:8000/docs`, and Mailpit at `http://localhost:8025`.
