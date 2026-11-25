@@ -1,0 +1,6 @@
+# Local secrets and generated files. Only *.example files are committed.
+.env
+*.env
+!*.env.example
+!.env.example
+compose/env/

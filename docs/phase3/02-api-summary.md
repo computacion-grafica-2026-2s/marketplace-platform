@@ -1,0 +1,72 @@
+# Phase 3b: API Summary
+
+Machine-readable draft: [`openapi-draft.yaml`](openapi-draft.yaml) (parses, all `$ref`s resolve, 29 paths). Not yet checked with a dedicated OpenAPI linter. The FastAPI-generated document replaces it once the backend exists, and the frontend generates TypeScript types from that.
+
+Base path: `/api/v1`. JSON only (except the internal PDF upload).
+
+## Conventions
+
+- **Errors:** `{ "error": { "code", "message", "correlation_id", "details": [] } }`. `code` is stable and machine-readable, `message` is safe for display. No stack traces or SQL.
+- **Status codes:** 200, 201, 202 (async accepted), 204, 401 (not authenticated), 403 (wrong role), 404 (not found **or not owned**, indistinguishable), 409 (state conflict), 410 (expired or revoked), 422 (validation), 429 (rate limit with `Retry-After`).
+- **Pagination:** `page` (default 1) and `page_size` (default 20, max 100). Responses carry `items`, `page`, `page_size`, `total`.
+- **Money and quantities:** decimal **strings**, never floats.
+- **Timestamps:** ISO 8601 UTC. Delivery estimate is a `date`.
+- **Polling:** clients poll `GET /quotations/{id}/status` every 3 seconds, backing off to 10 seconds. No WebSockets or SSE initially.
+- **Versioning:** URL prefix `/api/v1`. Breaking changes need `/api/v2`. Additive changes are allowed.
+
+## Endpoint map (module and role)
+
+| Method and path | Module | Role | Notes |
+|---|---|---|---|
+| POST `/auth/register` | authentication | public | Rate limited |
+| POST `/auth/login` | authentication | public | Rate limited. Short-lived access token. Refresh token in an HttpOnly, Secure cookie |
+| POST `/auth/refresh`, `/auth/logout` | authentication | public / user | Refresh token rotation |
+| GET `/auth/me` | users | user | |
+| GET `/products`, `/products/{id}` | products | user | Active `SELLABLE` products only |
+| GET `/products/{id}/parameters` | products | user | Drives the configurator |
+| POST `/products/{id}/validate-configuration` | configuration | user | No persistence |
+| POST `/quotations` | quotations | customer | 202, async. Creates quotation and job in one transaction |
+| GET `/quotations`, `/quotations/{id}` | quotations | customer (own) | Ownership filter in the query |
+| GET `/quotations/{id}/status` | quotations | customer (own) | Polling |
+| GET `/confirmations/{token}` | orders | token | Preview, no state change, rate limited |
+| POST `/confirmations/{token}` | orders, inventory | customer (owner) | Idempotent confirm. See [spec](../phase2/03-confirmation-and-reservation.md) |
+| GET `/orders`, `/orders/{id}` | orders | customer (own) | |
+| `/admin/products...` | products | admin | Create, update, parameters |
+| `/admin/materials...`, `/admin/prices`, `/admin/inventory/{id}`, `/admin/transport-rates`, `/admin/pricing-parameters` | materials | admin | Every write audited in `admin_audit_log` |
+| GET `/admin/quotations`, POST `.../recalculate` | quotations | admin | Review queue |
+| PATCH `/admin/orders/{id}/status` | orders | admin | `IN_PRODUCTION`, `COMPLETED`, `CANCELLED` |
+| GET `/admin/jobs` | job_queue | admin | Monitoring and failures |
+| POST `/internal/cad/jobs/claim`, `/internal/cad/jobs/{id}/result` | cad | CAD worker credential | Not routed publicly (see below) |
+
+## Authorization matrix
+
+| Resource | Anonymous | Customer | Admin |
+|---|---|---|---|
+| Register, login | yes | yes | yes |
+| Product catalog and parameters | no | read | read and write |
+| Own quotations and orders | no | read and create | read all |
+| Other customers' quotations and orders | no | **no (404)** | read |
+| Confirmation preview | token only | token only | token only |
+| Confirmation POST | no | token and own session | not applicable |
+| Materials, prices, stock, rates, pricing | no | no | read and write |
+| Job monitoring | no | no | read |
+| Internal CAD endpoints | no | no | no (worker credential only) |
+
+Ownership is enforced in the repository query (`WHERE user_id = :current_user`), not only in the router, and every ownership test returns 404 for foreign ids.
+
+## Security notes
+
+- **No client prices or quantities.** `POST /quotations` has no price, quantity, status or schedule field. Extra fields are rejected.
+- **Token handling:** confirmation tokens are 256-bit random and stored as SHA-256 hashes. They never appear in logs (the path is redacted by the logging middleware), and the page sends `Referrer-Policy: no-referrer`.
+- **Rate limits** (starting values, tunable): login 5 per minute per IP and per account. Register 5 per hour per IP. Confirmation GET and POST 20 per minute per IP and 10 failed token lookups per hour per IP. Quotation creation 10 per hour per user (abuse and CAD load protection).
+- **Destination data** is validated server-side (country code, lengths). It is personal data. It is kept in the quotation snapshot and out of job logs.
+- **Internal endpoints** are served on a separate listener or path restricted by network (VPN or private network) and require a per-worker bearer credential.
+- **CORS:** only the configured frontend origin. **HTTPS** everywhere in production.
+
+## Stable error codes (initial list)
+
+`VALIDATION_FAILED`, `INVALID_CREDENTIALS`, `EMAIL_ALREADY_REGISTERED`, `NOT_FOUND`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTATION_EXPIRED`, `TOKEN_REVOKED`, `INVALID_STATUS`, `INSUFFICIENT_STOCK`, `MATERIAL_PRICE_MISSING`, `ESTIMATE_UNAVAILABLE`, `CAD_RESULT_CONFLICT`, `INTERNAL_ERROR`.
+
+## Traceability check
+
+Every path in the OpenAPI draft appears in the endpoint map above with a module and role. The source plan's §3.5 surface (auth, products, quotations, confirmations, admin) is covered, plus `/orders` (needed for order history), `/auth/me`, and the internal CAD endpoints required by the Windows worker design.

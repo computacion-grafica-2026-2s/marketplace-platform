@@ -1,0 +1,127 @@
+{
+  "cad-job": {
+    "valid": [
+      {
+        "contract_version": "1.0",
+        "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+        "quotation_id": "0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90",
+        "idempotency_key": "cad:0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90:1",
+        "correlation_id": "req-placeholder-001",
+        "product": { "code": "INTERIOR_STUDY", "template_id": "interior-study", "template_version": "PLACEHOLDER-1" },
+        "parameters": [
+          { "name": "table_width", "inventor_parameter_name": "Table_Width", "value": 1200, "unit": "mm" },
+          { "name": "wood_type", "inventor_parameter_name": "Wood_Type", "value": "oak" }
+        ],
+        "output": { "format": "PDF" }
+      }
+    ],
+    "invalid": [
+      {
+        "reason": "path supplied instead of logical template id",
+        "payload": {
+          "contract_version": "1.0",
+          "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+          "quotation_id": "0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90",
+          "idempotency_key": "cad:x",
+          "product": { "code": "INTERIOR_STUDY", "template_id": "C:\\templates\\a.ipt", "template_version": "1" },
+          "parameters": [{ "name": "table_width", "inventor_parameter_name": "Table_Width", "value": 1200 }],
+          "output": { "format": "PDF" }
+        }
+      },
+      {
+        "reason": "unknown extra property (client tried to inject a price)",
+        "payload": {
+          "contract_version": "1.0",
+          "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+          "quotation_id": "0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90",
+          "idempotency_key": "cad:x",
+          "price": 1,
+          "product": { "code": "INTERIOR_STUDY", "template_id": "interior-study", "template_version": "1" },
+          "parameters": [{ "name": "table_width", "inventor_parameter_name": "Table_Width", "value": 1200 }],
+          "output": { "format": "PDF" }
+        }
+      },
+      {
+        "reason": "empty parameter list",
+        "payload": {
+          "contract_version": "1.0",
+          "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+          "quotation_id": "0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90",
+          "idempotency_key": "cad:x",
+          "product": { "code": "INTERIOR_STUDY", "template_id": "interior-study", "template_version": "1" },
+          "parameters": [],
+          "output": { "format": "PDF" }
+        }
+      }
+    ]
+  },
+  "cad-result": {
+    "valid": [
+      {
+        "contract_version": "1.0",
+        "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+        "success": true,
+        "pdf": { "size_bytes": 20480, "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "page_count": 1 },
+        "metadata": { "worker_id": "mock-1", "worker_version": "0.1.0", "started_at": "2026-11-25T12:00:00Z", "finished_at": "2026-11-25T12:00:02Z" }
+      },
+      {
+        "contract_version": "1.0",
+        "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+        "success": false,
+        "error": { "category": "MODEL_REBUILD_FAILED", "message": "Model could not be rebuilt with the given parameters", "retryable": false },
+        "metadata": { "worker_id": "mock-1", "worker_version": "0.1.0", "started_at": "2026-11-25T12:00:00Z", "finished_at": "2026-11-25T12:00:01Z" }
+      }
+    ],
+    "invalid": [
+      {
+        "reason": "success without pdf",
+        "payload": {
+          "contract_version": "1.0",
+          "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+          "success": true,
+          "metadata": { "worker_id": "mock-1", "worker_version": "0.1.0", "started_at": "2026-11-25T12:00:00Z", "finished_at": "2026-11-25T12:00:02Z" }
+        }
+      },
+      {
+        "reason": "failure without error",
+        "payload": {
+          "contract_version": "1.0",
+          "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+          "success": false,
+          "metadata": { "worker_id": "mock-1", "worker_version": "0.1.0", "started_at": "2026-11-25T12:00:00Z", "finished_at": "2026-11-25T12:00:02Z" }
+        }
+      },
+      {
+        "reason": "unknown error category",
+        "payload": {
+          "contract_version": "1.0",
+          "job_id": "6f1d6f0e-3a2b-4f55-9a53-0c1d2e3f4a5b",
+          "success": false,
+          "error": { "category": "OOPS", "message": "x", "retryable": true },
+          "metadata": { "worker_id": "mock-1", "worker_version": "0.1.0", "started_at": "2026-11-25T12:00:00Z", "finished_at": "2026-11-25T12:00:02Z" }
+        }
+      }
+    ]
+  },
+  "send-quotation-email-job": {
+    "valid": [
+      {
+        "contract_version": "1.0",
+        "quotation_id": "0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90",
+        "temp_pdf_ref": "0123456789abcdef0123456789abcdef.pdf",
+        "pdf_retention_until": "2026-11-26T12:00:00Z"
+      }
+    ],
+    "invalid": [
+      {
+        "reason": "path traversal in temp_pdf_ref",
+        "payload": {
+          "contract_version": "1.0",
+          "quotation_id": "0b7a4a61-2f9d-4d0c-8f55-3b1d2c6e7a90",
+          "temp_pdf_ref": "../../etc/passwd",
+          "pdf_retention_until": "2026-11-26T12:00:00Z"
+        }
+      }
+    ]
+  }
+}

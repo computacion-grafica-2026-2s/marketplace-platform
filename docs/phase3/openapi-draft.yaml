@@ -1,0 +1,788 @@
+openapi: 3.0.3
+info:
+  title: Parametric Marketplace API (DRAFT)
+  version: 0.1.0-draft
+  description: |
+    Design draft of the backend REST contract. The generated FastAPI OpenAPI document replaces this
+    once the backend exists. All example values are placeholders. Prices are always computed by the
+    server; clients never send prices or material quantities.
+servers:
+  - url: http://localhost:8000/api/v1
+tags:
+  - name: auth
+  - name: products
+  - name: quotations
+  - name: confirmations
+  - name: orders
+  - name: admin
+  - name: internal-cad
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: Register a customer account (rate limited)
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Log in (rate limited)
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Access token issued (refresh token set as HttpOnly cookie)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Exchange a refresh token for a new access token
+      operationId: refresh
+      security: []
+      responses:
+        '200':
+          description: New access token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke the refresh token
+      operationId: logout
+      responses:
+        '204': { description: Logged out }
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Current user
+      operationId: getMe
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /products:
+    get:
+      tags: [products]
+      summary: List active sellable products (exactly the catalog shown on the dashboard)
+      operationId: listProducts
+      responses:
+        '200':
+          description: Products
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+  /products/{product_id}:
+    get:
+      tags: [products]
+      summary: Product detail
+      operationId: getProduct
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /products/{product_id}/parameters:
+    get:
+      tags: [products]
+      summary: Parameter definitions used to render the configurator
+      operationId: listProductParameters
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      responses:
+        '200':
+          description: Parameters ordered by display_order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ProductParameter' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /products/{product_id}/validate-configuration:
+    post:
+      tags: [products]
+      summary: Validate and normalize a configuration without creating a quotation
+      operationId: validateConfiguration
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigurationRequest' }
+      responses:
+        '200':
+          description: Validation result (errors listed per parameter, no exception)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigurationValidation' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /quotations:
+    post:
+      tags: [quotations]
+      summary: Request a quotation (asynchronous)
+      description: Validates the configuration, stores the quotation and its calculation job in one transaction.
+      operationId: createQuotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotationCreate' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuotationStatus' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    get:
+      tags: [quotations]
+      summary: List the current user's quotations (newest first)
+      operationId: listQuotations
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/QuotationStatusValue' }
+      responses:
+        '200':
+          description: A page of quotations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuotationPage' }
+  /quotations/{quotation_id}:
+    get:
+      tags: [quotations]
+      summary: Quotation detail (owner only)
+      operationId: getQuotation
+      parameters: [{ $ref: '#/components/parameters/QuotationId' }]
+      responses:
+        '200':
+          description: Quotation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /quotations/{quotation_id}/status:
+    get:
+      tags: [quotations]
+      summary: Lightweight status for polling (every few seconds, with Retry-After hint)
+      operationId: getQuotationStatus
+      parameters: [{ $ref: '#/components/parameters/QuotationId' }]
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuotationStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /confirmations/{token}:
+    get:
+      tags: [confirmations]
+      summary: Safe preview of the quotation behind a confirmation token (no state change)
+      operationId: previewConfirmation
+      security: []
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfirmationPreview' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [confirmations]
+      summary: Confirm the order (idempotent). Requires the quotation owner's session
+      operationId: confirmOrder
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      responses:
+        '200':
+          description: Order confirmed, or the existing order on a repeated request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Insufficient stock or invalid quotation status (error code in body)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /orders:
+    get:
+      tags: [orders]
+      summary: List the current user's orders
+      operationId: listOrders
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: A page of orders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+  /orders/{order_id}:
+    get:
+      tags: [orders]
+      summary: Order detail (owner only)
+      operationId: getOrder
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/products:
+    post:
+      tags: [admin]
+      summary: Create a product or component
+      operationId: adminCreateProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminProductWrite' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/products/{product_id}:
+    patch:
+      tags: [admin]
+      summary: Update product fields or parameters (audited)
+      operationId: adminUpdateProduct
+      parameters: [{ $ref: '#/components/parameters/ProductId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminProductWrite' }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /admin/materials:
+    get:
+      tags: [admin]
+      summary: List materials with stock and current price
+      operationId: adminListMaterials
+      responses:
+        '200': { description: Materials }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin]
+      summary: Create a material
+      operationId: adminCreateMaterial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminMaterialWrite' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/materials/{material_id}:
+    patch:
+      tags: [admin]
+      summary: Update material fields (lead time, active flag). Not stock and not price
+      operationId: adminUpdateMaterial
+      parameters:
+        - name: material_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminMaterialWrite' }
+      responses:
+        '200': { description: Updated }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/prices:
+    post:
+      tags: [admin]
+      summary: Append a new effective-dated material price (never edits history)
+      operationId: adminCreatePrice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminPriceWrite' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/inventory/{material_id}:
+    patch:
+      tags: [admin]
+      summary: Adjust on-hand stock with a reason. Cannot go below reserved quantity
+      operationId: adminAdjustInventory
+      parameters:
+        - name: material_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminInventoryAdjust' }
+      responses:
+        '200': { description: Updated }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/quotations:
+    get:
+      tags: [admin]
+      summary: All quotations with filters (operations overview)
+      operationId: adminListQuotations
+      responses:
+        '200': { description: Quotations }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/quotations/{quotation_id}/recalculate:
+    post:
+      tags: [admin]
+      summary: Re-run calculation for a REQUIRES_REVIEW quotation after data was fixed
+      operationId: adminRecalculateQuotation
+      parameters: [{ $ref: '#/components/parameters/QuotationId' }]
+      responses:
+        '202': { description: Recalculation queued }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/orders/{order_id}/status:
+    patch:
+      tags: [admin]
+      summary: Move an order along its lifecycle (IN_PRODUCTION, COMPLETED, CANCELLED)
+      operationId: adminUpdateOrderStatus
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [IN_PRODUCTION, COMPLETED, CANCELLED] }
+      responses:
+        '200': { description: Updated }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/jobs:
+    get:
+      tags: [admin]
+      summary: Job monitoring (status, attempts, last error)
+      operationId: adminListJobs
+      responses:
+        '200': { description: Jobs }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/transport-rates:
+    put:
+      tags: [admin]
+      summary: Create or replace a destination transport rate
+      operationId: adminPutTransportRate
+      responses:
+        '200': { description: Saved }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/pricing-parameters:
+    post:
+      tags: [admin]
+      summary: Append a new effective-dated pricing parameter value
+      operationId: adminCreatePricingParameter
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /internal/cad/jobs/claim:
+    post:
+      tags: [internal-cad]
+      summary: CAD worker claims the next GENERATE_CAD_PDF job
+      description: Not exposed to browsers. Authenticated with a worker credential. Returns 204 when no job is available.
+      operationId: cadClaimJob
+      security: [{ workerKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [worker_id, supported_contract_versions]
+              properties:
+                worker_id: { type: string }
+                supported_contract_versions:
+                  type: array
+                  items: { type: string, example: '1.0' }
+      responses:
+        '200':
+          description: Job payload (see cad-contract/cad-job.schema.json)
+          content:
+            application/json:
+              schema: { type: object }
+        '204': { description: No job }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /internal/cad/jobs/{job_id}/result:
+    post:
+      tags: [internal-cad]
+      summary: CAD worker reports the result and uploads the temporary PDF
+      operationId: cadSubmitResult
+      security: [{ workerKey: [] }]
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [result]
+              properties:
+                result:
+                  type: string
+                  description: JSON document matching cad-contract/cad-result.schema.json
+                pdf:
+                  type: string
+                  format: binary
+                  description: Required when the result is a success
+      responses:
+        '200': { description: Result recorded (idempotent for the same job id) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: PDF exceeds the size limit }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    workerKey:
+      type: http
+      scheme: bearer
+      description: Per-worker credential, rotated, never shared with browser clients
+  parameters:
+    ProductId:
+      name: product_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    QuotationId:
+      name: quotation_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Token:
+      name: token
+      in: path
+      required: true
+      schema: { type: string, minLength: 43, maxLength: 128 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Authenticated but not allowed (for example not an administrator)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found, or not owned by the caller (the two are indistinguishable)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: State conflict
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Gone:
+      description: Token expired or revoked, or quotation expired
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ValidationError:
+      description: Request failed validation
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, correlation_id]
+          properties:
+            code:
+              type: string
+              example: INSUFFICIENT_STOCK
+              description: Stable machine-readable code
+            message: { type: string }
+            correlation_id: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 12, maxLength: 128 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, enum: [bearer] }
+        expires_in: { type: integer, description: Seconds }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [CUSTOMER, ADMIN] }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        image_reference: { type: string }
+    ProductParameter:
+      type: object
+      required: [name, display_name, data_type, is_required]
+      properties:
+        name: { type: string }
+        display_name: { type: string }
+        data_type: { type: string, enum: [NUMBER, INTEGER, ENUM, BOOLEAN] }
+        default_value: {}
+        min_value: { type: number }
+        max_value: { type: number }
+        step_value: { type: number }
+        unit: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              value: { type: string }
+              label: { type: string }
+        is_required: { type: boolean }
+        display_order: { type: integer }
+    ConfigurationRequest:
+      type: object
+      required: [configuration]
+      properties:
+        configuration:
+          type: object
+          additionalProperties: true
+          description: Map of parameter name to value. Unknown keys are rejected
+    ConfigurationValidation:
+      type: object
+      required: [valid]
+      properties:
+        valid: { type: boolean }
+        normalized_configuration: { type: object, additionalProperties: true }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              parameter: { type: string }
+              code: { type: string, example: OUT_OF_RANGE }
+              message: { type: string }
+    Destination:
+      type: object
+      required: [country_code, city, postal_code, address_line]
+      properties:
+        country_code: { type: string, pattern: '^[A-Z]{2}$' }
+        region_code: { type: string }
+        city: { type: string, maxLength: 120 }
+        postal_code: { type: string, maxLength: 20 }
+        address_line: { type: string, maxLength: 200 }
+    QuotationCreate:
+      type: object
+      required: [product_id, configuration, destination]
+      description: No price or quantity fields exist on purpose
+      properties:
+        product_id: { type: string, format: uuid }
+        configuration: { type: object, additionalProperties: true }
+        destination: { $ref: '#/components/schemas/Destination' }
+    QuotationStatusValue:
+      type: string
+      enum: [PENDING, CALCULATING, GENERATING_CAD, GENERATING_PDF, SENDING_EMAIL, SENT, ACCEPTED, EXPIRED, FAILED, REQUIRES_REVIEW]
+    QuotationStatus:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/QuotationStatusValue' }
+        progress_step: { type: integer, description: 1 to 6 for the progress indicator }
+        failure_reason: { type: string, description: Safe, non-technical }
+        expires_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Money:
+      type: object
+      properties:
+        amount: { type: string, example: '248.60', description: Decimal string, never a float }
+        currency: { type: string, example: USD }
+    StageDurations:
+      type: object
+      description: Critical-path attribution in working days. Sum equals total
+      properties:
+        procurement: { type: string }
+        fabrication: { type: string }
+        assembly: { type: string }
+        packaging: { type: string }
+        transportation: { type: string }
+        total: { type: string }
+    Quotation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        product: { $ref: '#/components/schemas/Product' }
+        status: { $ref: '#/components/schemas/QuotationStatusValue' }
+        configuration: { type: object, additionalProperties: true }
+        total_price: { $ref: '#/components/schemas/Money' }
+        price_breakdown:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              amount: { type: string }
+        stage_durations: { $ref: '#/components/schemas/StageDurations' }
+        estimate_status: { type: string, enum: [PENDING, AVAILABLE, UNAVAILABLE] }
+        estimated_delivery_date: { type: string, format: date, nullable: true }
+        estimate_disclaimer: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        order_id: { type: string, format: uuid, nullable: true }
+    QuotationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Quotation' }
+        page: { type: integer }
+        page_size: { type: integer }
+        total: { type: integer }
+    ConfirmationPreview:
+      type: object
+      properties:
+        quotation: { $ref: '#/components/schemas/Quotation' }
+        can_confirm: { type: boolean }
+        reason: { type: string, nullable: true, description: Present when can_confirm is false }
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        quotation_id: { type: string, format: uuid }
+        status: { type: string, enum: [CONFIRMED, RESERVATION_FAILED, IN_PRODUCTION, COMPLETED, CANCELLED] }
+        confirmed_at: { type: string, format: date-time }
+    OrderPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Order' }
+        page: { type: integer }
+        page_size: { type: integer }
+        total: { type: integer }
+    AdminProductWrite:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        product_type: { type: string, enum: [SELLABLE, COMPONENT] }
+        is_active: { type: boolean }
+    AdminMaterialWrite:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        unit: { type: string }
+        procurement_lead_time_days: { type: string, nullable: true }
+        is_active: { type: boolean }
+    AdminPriceWrite:
+      type: object
+      required: [material_id, unit_price, currency, effective_from]
+      properties:
+        material_id: { type: string, format: uuid }
+        unit_price: { type: string }
+        currency: { type: string }
+        effective_from: { type: string, format: date-time }
+        note: { type: string }
+    AdminInventoryAdjust:
+      type: object
+      required: [new_on_hand_quantity, reason]
+      properties:
+        new_on_hand_quantity: { type: string }
+        reason: { type: string, minLength: 3 }
+security:
+  - bearerAuth: []

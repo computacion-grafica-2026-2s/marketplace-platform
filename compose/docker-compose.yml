@@ -1,0 +1,88 @@
+# marketplace-platform: local development stack (DRAFT).
+# Assumes the four sibling repositories are cloned side by side:
+#   ../marketplace-backend  ../marketplace-frontend  ../marketplace-cad-worker
+# Copy ../env-examples/*.example to compose/env/*.env and edit before `docker compose up`.
+# The real Inventor worker is Windows-only and is NOT part of this file. The mock worker is.
+
+name: marketplace
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-marketplace}
+      POSTGRES_USER: ${POSTGRES_USER:-marketplace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in compose/.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"   # web UI
+      - "127.0.0.1:1025:1025"   # SMTP
+
+  migrate:
+    build: ../../marketplace-backend
+    command: ["sh", "-c", "alembic upgrade head && python -m scripts.seed_dev"]
+    env_file: ./env/backend.env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  backend:
+    build: ../../marketplace-backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: ./env/backend.env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - cad-temp:/var/lib/marketplace/tmp
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  quotation-worker:
+    build: ../../marketplace-backend
+    command: ["python", "-m", "app.workers.quotation_worker"]
+    env_file: ./env/backend.env
+    volumes:
+      - cad-temp:/var/lib/marketplace/tmp
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  email-worker:
+    build: ../../marketplace-backend
+    command: ["python", "-m", "app.workers.email_worker"]
+    env_file: ./env/backend.env
+    volumes:
+      - cad-temp:/var/lib/marketplace/tmp
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+
+  mock-cad-worker:
+    build: ../../marketplace-cad-worker
+    command: ["python", "-m", "mock_worker"]
+    env_file: ./env/cad-worker.env
+    depends_on:
+      backend: { condition: service_started }
+
+  frontend:
+    build: ../../marketplace-frontend
+    env_file: ./env/frontend.env
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend: { condition: service_started }
+
+volumes:
+  pgdata:
+  cad-temp:
