@@ -691,13 +691,13 @@ components:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/QuotationStatusValue' }
         progress_step: { type: integer, description: 1 to 6 for the progress indicator }
-        failure_reason: { type: string, description: Safe, non-technical }
+        failure_reason: { type: string, description: "Safe, non-technical" }
         expires_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     Money:
       type: object
       properties:
-        amount: { type: string, example: '248.60', description: Decimal string, never a float }
+        amount: { type: string, example: '248.60', description: "Decimal string, never a float" }
         currency: { type: string, example: USD }
     StageDurations:
       type: object

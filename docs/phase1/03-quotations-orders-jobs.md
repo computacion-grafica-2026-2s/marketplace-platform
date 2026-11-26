@@ -50,7 +50,7 @@ erDiagram
     }
     orders {
         uuid id PK
-        uuid quotation_id FK_UK
+        uuid quotation_id FK, UK
         uuid user_id FK
         text status
     }

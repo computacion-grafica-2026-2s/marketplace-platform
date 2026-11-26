@@ -1,0 +1,98 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs-links:
+    name: docs / relative links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/check_links.py
+
+  docs-mermaid:
+    name: docs / mermaid render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Render every mermaid block
+        env:
+          MERMAID_NO_SANDBOX: "1"
+        run: bash scripts/check_mermaid.sh
+
+  schema:
+    name: schema / schema.sql on PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: schema_check
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci_only_password
+      PGDATABASE: schema_check
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply schema.sql and assert 21 tables, 9 triggers
+        run: bash scripts/check_schema.sh
+
+  contracts:
+    name: contracts / OpenAPI and CAD JSON Schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements-ci.txt
+      - run: pip install -r scripts/requirements-ci.txt
+      - run: python3 scripts/check_contracts.py
+
+  compose:
+    name: compose / docker compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config with env files created from examples
+        env:
+          COMPOSE_IN_PLACE: "1"
+        run: bash scripts/check_compose.sh
+
+  hygiene:
+    name: hygiene / tracked env files and private keys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check_hygiene.sh
