@@ -129,7 +129,7 @@ Example files: [`backend.env.example`](../../env-examples/backend.env.example), 
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `EMAIL_USE_STARTTLS`, `EMAIL_MAX_ATTACHMENT_BYTES`, `EMAIL_TIMEOUT_SECONDS`, `DOWNLOAD_LINK_TTL_MINUTES`, `API_PUBLIC_URL` | backend | SMTP sender and the signed download link (A-09, A-10) |
 | `CAD_WORKER_ENABLED`, `CAD_TEMP_DIRECTORY`, `CAD_PDF_RETENTION_HOURS`, `CAD_WORKER_API_KEY`, `CAD_CONTRACT_VERSION`, `CAD_MAX_PDF_BYTES`, `CAD_JOB_LOCK_TIMEOUT_SECONDS`, `INTERNAL_API_ENABLED` | backend | CAD coordination |
 | `WORKER_POLL_INTERVAL_SECONDS`, `JOB_LOCK_TIMEOUT_SECONDS` | backend | Background worker polling and stuck-job lock timeout |
-| `QUOTATION_VALIDITY_DAYS`, `DEFAULT_CURRENCY`, `WORKING_DAYS`, `CONFIRMATION_SHORTFALL_POLICY`, `CONFIRMATION_REQUIRES_REVIEW` | backend | Business defaults (A-01 to A-08) |
+| `QUOTATION_VALIDITY_DAYS`, `DEFAULT_CURRENCY`, `WORKING_DAYS`, `CONFIRMATION_SHORTFALL_POLICY`, `CONFIRMATION_REQUIRES_REVIEW`, `CONFIRMATION_RATE_LIMIT_PER_MINUTE` | backend | Business defaults (A-01 to A-08) and the confirmation rate limit |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | backend (dev only) | Development admin |
 | `NEXT_PUBLIC_API_BASE_URL` | frontend | Public API URL (browser-safe) |
 | `BACKEND_INTERNAL_URL`, `CAD_WORKER_API_KEY`, `CAD_WORKER_ID`, `CAD_CONTRACT_VERSION`, `POLL_INTERVAL_SECONDS` | cad-worker | Contract endpoint and credentials |

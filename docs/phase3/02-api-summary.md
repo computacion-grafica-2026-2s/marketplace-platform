@@ -99,6 +99,15 @@ Recorded here so documents and code agree.
   - Delivery is at least once: a crash between the provider accepting a message and the log row being written causes a second email with a new token (the earlier token is revoked).
   - Quotation `failure_reason` values added: `EMAIL_PDF_MISSING`, `EMAIL_DELIVERY_FAILED`. An unsent quotation past its expiry becomes `EXPIRED` without sending.
   - The visibility of price-breakdown lines in the email is one function in the notifications module. All lines are shown until the business decides.
+- **Orders and confirmation (B8):**
+  - `GET /confirmations/{token}` is a read-only preview that needs only the token. `POST /confirmations/{token}` needs the token and the logged-in owner (a non-owner or unknown token gets the same generic 404). Both send `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Rate limit: `CONFIRMATION_RATE_LIMIT_PER_MINUTE` (default 20) per IP, in-process (single process).
+  - Preview outcomes: unknown or malformed token 404; expired quotation 410 `QUOTATION_EXPIRED`; revoked token 410 `TOKEN_REVOKED`; an already confirmed quotation 200 with `can_confirm=false` and `reason=ALREADY_CONFIRMED`; any other status 404 (tokens do not reveal internal states).
+  - Confirm outcomes: 200 with the order (also for a repeated request, even after expiry); 409 `INSUFFICIENT_STOCK` with the short materials in `details` and no order created; 409 `INVALID_STATUS`; 410 `QUOTATION_EXPIRED` (checked before `TOKEN_REVOKED`, so a swept quotation reports expiry; the rejection marks the quotation `EXPIRED` and revokes the token).
+  - The transaction locks token, then quotation, then materials ordered by id. The email worker and the expiry job lock quotation then token, so the expiry job uses `SKIP LOCKED` and the confirmation retries up to 3 times if PostgreSQL chooses it as a deadlock victim.
+  - The expiry job also revokes the live tokens of the quotations it expires. The quotation response carries `order_id` once an order exists.
+  - Admin lifecycle: `PATCH /admin/orders/{id}/status` with `IN_PRODUCTION`, `COMPLETED` (consumes the reservations: `reserved_quantity` and `on_hand_quantity` both decrease) or `CANCELLED` (releases them). Illegal transitions return 409 `INVALID_STATUS`. Every change writes an `admin_audit_log` row (`ORDER_STATUS_CHANGED`).
+  - Reconciliation (`reserved_quantity` against the sum of ACTIVE reservations) exists as `inventory.service.find_discrepancies`. Its admin report endpoint is part of B9.
+  - Not built: the "10 failed token lookups per hour per IP" limit.
 - **Critical path tie-break (scheduler):** ties are broken by the lowest node key, where keys are ids, not names. The choice can change only the stage breakdown, never the total.
 
 ## Traceability check
