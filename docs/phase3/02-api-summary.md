@@ -31,11 +31,12 @@ Base path: `/api/v1`. JSON only (except the internal PDF upload).
 | GET `/confirmations/{token}` | orders | token | Preview, no state change, rate limited |
 | POST `/confirmations/{token}` | orders, inventory | customer (owner) | Idempotent confirm. See [spec](../phase2/03-confirmation-and-reservation.md) |
 | GET `/orders`, `/orders/{id}` | orders | customer (own) | |
-| `/admin/products...` | products | admin | Create, update, parameters |
-| `/admin/materials...`, `/admin/prices`, `/admin/inventory/{id}`, `/admin/transport-rates`, `/admin/pricing-parameters` | materials | admin | Every write audited in `admin_audit_log` |
-| GET `/admin/quotations`, POST `.../recalculate` | quotations | admin | Review queue |
-| PATCH `/admin/orders/{id}/status` | orders | admin | `IN_PRODUCTION`, `COMPLETED`, `CANCELLED` |
-| GET `/admin/jobs` | job_queue | admin | Monitoring and failures |
+| `/admin/products...` | products, production | admin | Create, update, parameters, and production structure (`operations`, `dependencies`, `materials`, `components`, `component-inputs`) |
+| `/admin/materials...`, `/admin/prices`, `/admin/inventory/{id}`, `/admin/transport-rates`, `/admin/pricing-parameters` | materials, inventory | admin | Append-only prices/parameters; every write audited in `admin_audit_log` |
+| GET `/admin/quotations`, GET `/admin/quotations/{id}`, POST `.../recalculate` | quotations | admin | Review queue and `REQUIRES_REVIEW` recalculation |
+| GET `/admin/orders`, GET `/admin/orders/{id}`, PATCH `/admin/orders/{id}/status` | orders | admin | Overview and `IN_PRODUCTION`, `COMPLETED`, `CANCELLED` |
+| GET `/admin/jobs`, POST `/admin/jobs/{id}/retry` | job_queue | admin | Monitoring (safe metadata only) and retry of `DEAD`/`FAILED` jobs |
+| GET `/admin/audit-log`, GET `/admin/reports/stock-reconciliation` | admin, inventory | admin | Audit log reader and reserved-vs-active stock reconciliation |
 | POST `/internal/cad/jobs/claim`, `/internal/cad/jobs/{id}/result` | cad | CAD worker credential | Not routed publicly (see below) |
 
 ## Authorization matrix
@@ -83,7 +84,7 @@ Recorded here so documents and code agree.
 - **`failure_reason` holds a stable code, not prose:** `MATERIAL_PRICE_MISSING`, `INVALID_FORMULA`, `INVALID_PRODUCT_STRUCTURE`, `PLANNING_DATA_INVALID`, `CURRENCY_MISMATCH`, `DURATION_UNKNOWN`, `CAD_MAPPING_INVALID`, `ESTIMATE_UNAVAILABLE` (with status `REQUIRES_REVIEW`), `CALCULATION_FAILED` (retries exhausted). Customer-facing text is produced from these codes by the client. (B5.)
 - **Quotation state machine detail:** there is no `PENDING` to `FAILED` edge. A quotation whose job fails before it started passes through `CALCULATING` first. `EXPIRE_QUOTATIONS` has a single attempt per run because it is periodic. (B5.)
 - **Transport lookup:** exact region row first, then the country default row. A region row with an unknown duration does not fall back to the default. A transport price of NULL counts as 0 and flags `pricing_configured=false`. (B5.)
-- **Not built yet in B5:** rate limit for quotation creation (10 per hour per user, planned with the admin work), admin recalculation endpoint (B9), real `CLEANUP_TEMP_PDF` handler (B6/B7).
+- **Completed in later tasks (originally deferred in B5):** `CLEANUP_TEMP_PDF` (B6/B7), `QUOTATION_RATE_LIMIT_PER_HOUR` (`10`/hour/user default, `0` disables, B9), and admin quotation recalculation (B9).
 - **CAD internal API (B6):** `POST /internal/cad/jobs/claim`, `POST /internal/cad/jobs/{id}/heartbeat` and `POST /internal/cad/jobs/{id}/result`, authenticated only with the worker bearer credential (`CAD_WORKER_API_KEY`). Browser JWTs get 401. The routes are not mounted when `INTERNAL_API_ENABLED` or `CAD_WORKER_ENABLED` is false. `INTERNAL_API_ENABLED` defaults to true in every environment, so production must also restrict `/api/v1/internal/` by network.
   - The claim moves the quotation `GENERATING_CAD` to `GENERATING_PDF` in the same transaction. A job whose contract MAJOR the worker does not support stays `PENDING` (204 to that worker).
   - Result checks: size cap `CAD_MAX_PDF_BYTES` (413), declared size and sha256 match, bytes start with `%PDF-` (422). Files are stored as `<32 hex>.pdf` with mode 0600. A repeated identical result returns 200 `DUPLICATE`, a different one 409 `CAD_RESULT_CONFLICT`.
@@ -108,6 +109,13 @@ Recorded here so documents and code agree.
   - Admin lifecycle: `PATCH /admin/orders/{id}/status` with `IN_PRODUCTION`, `COMPLETED` (consumes the reservations: `reserved_quantity` and `on_hand_quantity` both decrease) or `CANCELLED` (releases them). Illegal transitions return 409 `INVALID_STATUS`. Every change writes an `admin_audit_log` row (`ORDER_STATUS_CHANGED`).
   - Reconciliation (`reserved_quantity` against the sum of ACTIVE reservations) exists as `inventory.service.find_discrepancies`. Its admin report endpoint is part of B9.
   - Not built: the "10 failed token lookups per hour per IP" limit.
+- **Admin API (B9):** all `/api/v1/admin/*` routes require `require_admin` (`401` unauthenticated, `403` for customers) and write `admin_audit_log` (`before_value`/`after_value`) in the same transaction as every write.
+  - Prices (`POST /admin/prices`) and pricing parameters (`POST /admin/pricing-parameters`) are append-only (`effective_from`); `GET /admin/materials/{id}/prices` returns price history.
+  - `PATCH /admin/inventory/{id}` row-locks the material and returns `409` if `on_hand < reserved_quantity`. `GET /admin/reports/stock-reconciliation` exposes `find_discrepancies`.
+  - Production structure endpoints (`/admin/products/{id}/production`, `/admin/products/{id}/operations`, `/admin/operations/{id}`, `/admin/operation-dependencies`, `/admin/operations/{id}/materials`, `/admin/operation-materials/{id}`, `/admin/products/{id}/components`, `/admin/product-components/{id}`, `/admin/operations/{id}/component-inputs`) and parameter edits validate against B4 DAG rules (`V1`–`V8`) and formulas, rolling back invalid edits with field details.
+  - `POST /admin/quotations/{id}/recalculate` accepts only `REQUIRES_REVIEW` quotations and enqueues `CALCULATE_QUOTATION` with an incremented run number.
+  - `GET /admin/jobs` returns safe metadata only (no payloads, results, or tokens); `POST /admin/jobs/{id}/retry` resets `DEAD`/`FAILED` jobs to `PENDING`.
+  - **F5 note:** the live backend `/openapi.json` is now the authoritative OpenAPI source for F5 (it includes the full B9 admin surface beyond `openapi-draft.yaml`). Run `OPENAPI_SOURCE=http://localhost:8000/openapi.json npm run api:generate` in `marketplace-frontend` before building F5.
 - **Critical path tie-break (scheduler):** ties are broken by the lowest node key, where keys are ids, not names. The choice can change only the stage breakdown, never the total.
 
 ## Traceability check
