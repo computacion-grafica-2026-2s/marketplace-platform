@@ -126,7 +126,7 @@ Example files: [`backend.env.example`](../../env-examples/backend.env.example), 
 |---|---|---|
 | `APP_ENV`, `APP_SECRET_KEY`, `APP_BASE_URL`, `CORS_ALLOWED_ORIGINS` | backend | Environment, signing key, frontend URL for links, allowed origin |
 | `DATABASE_URL` | backend | PostgreSQL connection |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `EMAIL_USE_STARTTLS`, `EMAIL_MAX_ATTACHMENT_BYTES` | backend | SMTP sender (A-09, A-10) |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `EMAIL_USE_STARTTLS`, `EMAIL_MAX_ATTACHMENT_BYTES`, `EMAIL_TIMEOUT_SECONDS`, `DOWNLOAD_LINK_TTL_MINUTES`, `API_PUBLIC_URL` | backend | SMTP sender and the signed download link (A-09, A-10) |
 | `CAD_WORKER_ENABLED`, `CAD_TEMP_DIRECTORY`, `CAD_PDF_RETENTION_HOURS`, `CAD_WORKER_API_KEY`, `CAD_CONTRACT_VERSION`, `CAD_MAX_PDF_BYTES`, `CAD_JOB_LOCK_TIMEOUT_SECONDS`, `INTERNAL_API_ENABLED` | backend | CAD coordination |
 | `WORKER_POLL_INTERVAL_SECONDS`, `JOB_LOCK_TIMEOUT_SECONDS` | backend | Background worker polling and stuck-job lock timeout |
 | `QUOTATION_VALIDITY_DAYS`, `DEFAULT_CURRENCY`, `WORKING_DAYS`, `CONFIRMATION_SHORTFALL_POLICY`, `CONFIRMATION_REQUIRES_REVIEW` | backend | Business defaults (A-01 to A-08) |

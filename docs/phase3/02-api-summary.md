@@ -91,6 +91,14 @@ Recorded here so documents and code agree.
   - CAD job lock timeout: `CAD_JOB_LOCK_TIMEOUT_SECONDS` (default 1800), with heartbeat to extend it.
   - Periodic jobs in the quotation worker: `EXPIRE_QUOTATIONS` every 5 minutes and an orphan PDF sweep (`CLEANUP_TEMP_PDF` with `{sweep: true}`) every hour.
 - **Known follow-ups from B6 (not fixed yet):** (1) a stale failure result from an earlier attempt can be applied to a later attempt, because the result carries no attempt number. Plan: reject (409 `CAD_LOCK_NOT_HELD`) a result whose `metadata.worker_id` differs from the job's `locked_by`, and add an optional `attempt` field in contract 1.1. (2) Starlette spools the whole upload before the size check, so the reverse proxy must limit request bodies for `/api/v1/internal/` (a deployment requirement, see the Phase 4 document).
+- **Email (B7):**
+  - Two worker processes must run in production: the quotation worker (calculation, expiry, cleanup) and the email worker (quotation and order emails). Each claims only its own job types.
+  - The confirmation token is created by the email job, not earlier. Each send attempt revokes the previous live token and issues a new one, so exactly one token is live. Only the SHA-256 digest is stored.
+  - The confirm link is `APP_BASE_URL/confirm/{token}`. For a PDF above `EMAIL_MAX_ATTACHMENT_BYTES`, the email carries a signed download link instead: `GET /api/v1/downloads/quotations/{quotation_id}/pdf?expires=...&signature=...` (HMAC-SHA256 with `APP_SECRET_KEY`, valid `DOWNLOAD_LINK_TTL_MINUTES`, every failure is a plain 404). Its host is `API_PUBLIC_URL`, falling back to `APP_BASE_URL`.
+  - In attachment mode the temporary PDF is deleted right after the provider accepts the message. In download mode it is kept until the link expires.
+  - Delivery is at least once: a crash between the provider accepting a message and the log row being written causes a second email with a new token (the earlier token is revoked).
+  - Quotation `failure_reason` values added: `EMAIL_PDF_MISSING`, `EMAIL_DELIVERY_FAILED`. An unsent quotation past its expiry becomes `EXPIRED` without sending.
+  - The visibility of price-breakdown lines in the email is one function in the notifications module. All lines are shown until the business decides.
 - **Critical path tie-break (scheduler):** ties are broken by the lowest node key, where keys are ids, not names. The choice can change only the stage breakdown, never the total.
 
 ## Traceability check
