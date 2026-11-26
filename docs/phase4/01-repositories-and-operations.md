@@ -127,7 +127,8 @@ Example files: [`backend.env.example`](../../env-examples/backend.env.example), 
 | `APP_ENV`, `APP_SECRET_KEY`, `APP_BASE_URL`, `CORS_ALLOWED_ORIGINS` | backend | Environment, signing key, frontend URL for links, allowed origin |
 | `DATABASE_URL` | backend | PostgreSQL connection |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `EMAIL_USE_STARTTLS`, `EMAIL_MAX_ATTACHMENT_BYTES` | backend | SMTP sender (A-09, A-10) |
-| `CAD_WORKER_ENABLED`, `CAD_TEMP_DIRECTORY`, `CAD_PDF_RETENTION_HOURS`, `CAD_WORKER_API_KEY`, `CAD_CONTRACT_VERSION` | backend | CAD coordination |
+| `CAD_WORKER_ENABLED`, `CAD_TEMP_DIRECTORY`, `CAD_PDF_RETENTION_HOURS`, `CAD_WORKER_API_KEY`, `CAD_CONTRACT_VERSION`, `CAD_MAX_PDF_BYTES`, `CAD_JOB_LOCK_TIMEOUT_SECONDS`, `INTERNAL_API_ENABLED` | backend | CAD coordination |
+| `WORKER_POLL_INTERVAL_SECONDS`, `JOB_LOCK_TIMEOUT_SECONDS` | backend | Background worker polling and stuck-job lock timeout |
 | `QUOTATION_VALIDITY_DAYS`, `DEFAULT_CURRENCY`, `WORKING_DAYS`, `CONFIRMATION_SHORTFALL_POLICY`, `CONFIRMATION_REQUIRES_REVIEW` | backend | Business defaults (A-01 to A-08) |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | backend (dev only) | Development admin |
 | `NEXT_PUBLIC_API_BASE_URL` | frontend | Public API URL (browser-safe) |
@@ -171,6 +172,7 @@ Releases: pull request review, then tagged semantic versions (`vMAJOR.MINOR.PATC
 
 - PostgreSQL is **never exposed to the public internet**. The application connects over a private network. The Windows worker uses only the backend's internal HTTP endpoints (private network or VPN), not the database.
 - TLS terminates at a reverse proxy. Internal endpoints (`/internal/*`) are not routed publicly.
+- The reverse proxy must limit the request body size for `/api/v1/internal/` (a little above `CAD_MAX_PDF_BYTES`) because the application reads an upload fully before checking its size. Restrict `/api/v1/internal/` to the private network or VPN.
 - Run migrations as a separate deploy step before starting new application versions.
 - Run at least one process of each worker type: `quotation_worker`, `email_worker`, and a CAD worker (mock in staging, real in production later).
 - **Backups:** daily full backup (`pg_dump`, or a physical backup with WAL archiving if point-in-time recovery is needed). Retention of 14 to 30 days (to be confirmed). Store backups encrypted and off the database host. Run a **restore test** on a schedule and before releases that change the schema. Temporary PDFs are not backed up, since they are disposable.
