@@ -159,6 +159,12 @@ Acceptance criteria (tests):
 - Status transitions match the state machine. Illegal transitions raise.
 - Quotation creation never touches materials.reserved_quantity or on_hand_quantity (test).
 
+Already built and merged, reuse it (read the backend README sections "Planning engine" and "Catalog and configuration" first):
+- app/modules/production/domain/ has the pure engine. plan_quotation runs the whole pipeline. app/modules/production/repository.py loads its inputs read-only, but it does NOT read transport_rates, prices or pricing parameters, so this task supplies them (transport duration and price from transport_rates, material prices from material_prices, parameters from pricing_parameters).
+- app/modules/configuration/domain.py validates configurations and map_to_cad_parts builds the product and parameters parts of the cad-job payload. Numbers in stored configurations are canonical decimal strings (use configuration_to_json / configuration_from_json).
+- Auth dependencies require_user and require_admin exist. Error envelope and codes exist. Import-linter contracts are enforced (run lint-imports): quotations may depend on production, configuration, materials and products, but not the other way round.
+- Seed: scripts/seed.py seeds only products, parameters and components. Extend it (idempotent, development/test sample data, all PLACEHOLDER) for materials, prices, operations, dependencies and transport rates per item 8.
+
 Out of scope: CAD HTTP endpoints, email, confirmation.
 Open a pull request into main when done.
 ```

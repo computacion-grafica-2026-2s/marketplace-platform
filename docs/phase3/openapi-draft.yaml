@@ -619,10 +619,13 @@ components:
         name: { type: string }
         display_name: { type: string }
         data_type: { type: string, enum: [NUMBER, INTEGER, ENUM, BOOLEAN] }
-        default_value: {}
-        min_value: { type: number }
-        max_value: { type: number }
-        step_value: { type: number }
+        default_value:
+          description: |
+            NUMBER and INTEGER defaults are canonical decimal strings (for example "1200").
+            ENUM defaults are strings and BOOLEAN defaults are booleans.
+        min_value: { type: string, nullable: true, description: Canonical decimal string }
+        max_value: { type: string, nullable: true, description: Canonical decimal string }
+        step_value: { type: string, nullable: true, description: Canonical decimal string }
         unit: { type: string }
         options:
           type: array
@@ -646,7 +649,13 @@ components:
       required: [valid]
       properties:
         valid: { type: boolean }
-        normalized_configuration: { type: object, additionalProperties: true }
+        normalized_configuration:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: |
+            Null when invalid. Numeric values are canonical decimal strings (no exponent, no
+            trailing zeros), ENUM values are strings and BOOLEAN values are booleans.
         errors:
           type: array
           items:

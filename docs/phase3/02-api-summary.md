@@ -65,7 +65,20 @@ Ownership is enforced in the repository query (`WHERE user_id = :current_user`),
 
 ## Stable error codes (initial list)
 
-`VALIDATION_FAILED`, `INVALID_CREDENTIALS`, `EMAIL_ALREADY_REGISTERED`, `NOT_FOUND`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTATION_EXPIRED`, `TOKEN_REVOKED`, `INVALID_STATUS`, `INSUFFICIENT_STOCK`, `MATERIAL_PRICE_MISSING`, `ESTIMATE_UNAVAILABLE`, `CAD_RESULT_CONFLICT`, `INTERNAL_ERROR`.
+`VALIDATION_FAILED`, `INVALID_CREDENTIALS`, `UNAUTHENTICATED` (missing or invalid bearer token), `INVALID_REFRESH_TOKEN`, `EMAIL_ALREADY_REGISTERED`, `NOT_FOUND`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTATION_EXPIRED`, `TOKEN_REVOKED`, `INVALID_STATUS`, `INSUFFICIENT_STOCK`, `MATERIAL_PRICE_MISSING`, `ESTIMATE_UNAVAILABLE`, `CAD_RESULT_CONFLICT`, `INTERNAL_ERROR`.
+
+Per-parameter codes returned inside `errors[]` of `validate-configuration`: `REQUIRED`, `OUT_OF_RANGE`, `NOT_IN_STEP`, `NOT_INTEGER`, `INVALID_OPTION`, `WRONG_TYPE`, `UNKNOWN_PARAMETER`.
+
+## Decisions made during implementation
+
+Recorded here so documents and code agree.
+
+- **Numbers in parameter and configuration responses are canonical decimal strings** (`"1200"`, `"12.5"`), not JSON numbers. Booleans stay booleans. This keeps them out of floating point. Frontend code must not convert them to `Number` for arithmetic. (Backend task B3.)
+- **The CAD job `parameters[].value` uses JSON numbers** for NUMBER and INTEGER, because the cad-job contract schema requires a number, string or boolean there.
+- **Refresh token:** 14 days, rotated on every use, reuse revokes the family. The cookie is HttpOnly, `SameSite=Lax`, path `/api/v1/auth`, and `Secure` outside development and test. (B2.)
+- **Rate limiter:** in-process sliding window, valid for a single backend process only. Moving to several processes needs a shared limiter (B2).
+- **Production settings:** `APP_SECRET_KEY` and `CAD_WORKER_API_KEY` must not be `replace_me` and must be at least 32 characters when `APP_ENV=production`. `CONFIRMATION_SHORTFALL_POLICY` accepts only `REJECT`.
+- **Critical path tie-break (scheduler):** ties are broken by the lowest node key, where keys are ids, not names. The choice can change only the stage breakdown, never the total.
 
 ## Traceability check
 

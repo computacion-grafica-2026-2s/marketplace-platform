@@ -102,7 +102,7 @@ Scenario S3 (chair wood missing, others available):
 | F2 packaging | 1 | 6 | 7 |
 | F3 transportation | 3 | 7 | 10 |
 
-Components ready: `max(5, 2+3) = 5`. Manufacturing: `5 + 1 = 6` working days (matches source plan §2.3). Total with packaging and transport: **10** working days. Critical path (all ties recorded): T1, F1, F2, F3 and also P, C1, F1, F2, F3. Chosen deterministically: T1, F1, F2, F3. Breakdown: procurement 0, fabrication 5, assembly 1, packaging 1, transportation 3.
+Components ready: `max(5, 2+3) = 5`. Manufacturing: `5 + 1 = 6` working days (matches source plan §2.3). Total with packaging and transport: **10** working days. Critical path (all ties recorded): T1, F1, F2, F3 and also P, C1, F1, F2, F3. Chosen deterministically (lowest node key at each fork; keys are ids, so with real UUIDs the choice is arbitrary but stable, and it changes only the breakdown, never the total): T1, F1, F2, F3. Breakdown: procurement 0, fabrication 5, assembly 1, packaging 1, transportation 3.
 
 ```mermaid
 gantt
