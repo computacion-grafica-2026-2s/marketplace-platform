@@ -13,6 +13,50 @@ Architecture, design documentation and local-development infrastructure for the 
 
 Clone all four as siblings in one folder. See [`docs/phase4/01-repositories-and-operations.md`](docs/phase4/01-repositories-and-operations.md).
 
+## Running locally (Docker Compose)
+
+Assumes all four repositories are cloned as siblings in the same parent folder (`marketplace-backend`, `marketplace-frontend`, `marketplace-cad-worker`, and this repository).
+
+1. **Create the environment files** (all `*.env` files and `compose/env/` are git-ignored):
+
+   ```bash
+   cp compose/.env.example compose/.env
+   mkdir -p compose/env
+   cp env-examples/backend.env.example compose/env/backend.env
+   cp env-examples/frontend.env.example compose/env/frontend.env
+   cp env-examples/cad-worker.env.example compose/env/cad-worker.env
+   ```
+
+   Edit `compose/.env`, `compose/env/backend.env`, and `compose/env/cad-worker.env` to replace every `replace_me`:
+   - Set the same `POSTGRES_PASSWORD` in `compose/.env` and inside `DATABASE_URL` in `compose/env/backend.env`.
+   - Set `APP_SECRET_KEY` in `compose/env/backend.env`.
+   - Set the same `CAD_WORKER_API_KEY` in `compose/env/backend.env` and `compose/env/cad-worker.env`.
+   - Optionally set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (12+ characters) in `compose/env/backend.env` to seed a development admin user.
+
+2. **Build and start the stack**:
+
+   ```bash
+   docker compose -f compose/docker-compose.yml up -d --build
+   ```
+
+   This starts PostgreSQL 16, Mailpit, `migrate` (`alembic upgrade head && python -m scripts.seed`), `backend` (`uvicorn --factory app.main:create_app --no-access-log`), `quotation-worker`, `email-worker`, `mock-cad-worker`, and `frontend`.
+
+3. **Access the services**:
+   - **Frontend:** <http://localhost:3000> (Admin UI at `/admin`)
+   - **Backend API & Swagger docs:** <http://localhost:8000/docs> (`/api/v1/health`, `/api/v1/health/ready`)
+   - **Mailpit Web UI (captured emails):** <http://localhost:8025>
+
+4. **Common commands**:
+
+   ```bash
+   docker compose -f compose/docker-compose.yml ps
+   docker compose -f compose/docker-compose.yml logs -f
+   docker compose -f compose/docker-compose.yml exec postgres psql -U marketplace -d marketplace
+   docker compose -f compose/docker-compose.yml down
+   ```
+
+To develop a single service from source, start only the infrastructure (`docker compose -f compose/docker-compose.yml up -d postgres mailpit`) and run the individual app from its repository.
+
 ## Start here
 
 - Source specification: [`parametric_marketplace_architecture_plan.md`](parametric_marketplace_architecture_plan.md)
