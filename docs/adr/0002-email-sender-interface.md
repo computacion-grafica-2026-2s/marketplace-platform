@@ -1,6 +1,6 @@
 # ADR-002: SMTP behind an `EmailSender` interface
 
-- **Status:** Accepted (the SMTP-in-production part is amended by [ADR-003](0003-resend-http-api-in-production.md))
+- **Status:** Accepted (the SMTP-in-production part is amended by [ADR-003](0003-brevo-http-api-in-production.md))
 - **Date:** 2026-11-25
 - **Deciders:** Project owner
 
