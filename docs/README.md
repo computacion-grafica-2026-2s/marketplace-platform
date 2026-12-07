@@ -10,7 +10,7 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 |---|---|---|
 | 00 | [Assumptions register](00-assumptions.md) | Task 1 |
 | 01 | [Glossary and conventions](01-glossary-and-conventions.md) | Task 1 |
-| ADR | [Decision records](adr/) ([template](adr/0000-template.md), [ADR-001](adr/0001-postgresql-only-modular-monolith.md), [ADR-002](adr/0002-email-sender-interface.md)) | Task 1, 11 |
+| ADR | [Decision records](adr/) ([template](adr/0000-template.md), [ADR-001](adr/0001-postgresql-only-modular-monolith.md), [ADR-002](adr/0002-email-sender-interface.md), [ADR-003](adr/0003-resend-http-api-in-production.md)) | Task 1, 11 |
 | P1a | [Core ERD: identity, catalog, materials](phase1/01-erd-core.md) | Task 2 |
 | P1b | [BOM, operations and DAG model](phase1/02-bom-operations-dag.md) | Task 3 |
 | P1c | [Quotations, orders, jobs: ERD and dictionary](phase1/03-quotations-orders-jobs.md) | Task 4 |
