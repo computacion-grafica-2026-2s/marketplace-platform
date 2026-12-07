@@ -12,7 +12,7 @@ The source plan (section 11) lists business rules that must come from the busine
 | A-06 | 5. Stock discrepancy at confirmation | Reject the whole confirmation, create no order, ask for a refreshed quotation | `CONFIRMATION_SHORTFALL_POLICY=REJECT` | Business owner | Yes |
 | A-07 | 6. Transportation estimate | Admin-maintained table keyed by destination country (and optional region): duration in working days and price. Missing row means "estimate unavailable" | `transport_rates` table | Business owner | Yes |
 | A-08 | 7. Order after confirmation | Order is created immediately as `CONFIRMED`, with no admin review | `CONFIRMATION_REQUIRES_REVIEW=false` | Business owner | Yes |
-| A-09 | 8. Email provider and sender domain | SMTP through an `EmailSender` interface. Demo default: Brevo or Gmail SMTP with a single verified sender. Production needs a sender domain with SPF and DKIM. Local development uses Mailpit | `EMAIL_*` env | Business owner / ops | Yes |
+| A-09 | 8. Email provider and sender domain | `EmailSender` interface ([ADR-002](adr/0002-email-sender-interface.md)). Local development: SMTP to Mailpit. Deployed (Railway Free plan blocks SMTP): Brevo HTTP API ([ADR-003](adr/0003-brevo-http-api-in-production.md)) with a verified sender. Production needs a sender domain with SPF, DKIM and DMARC; the team has none yet | `EMAIL_*` env | Business owner / ops | Yes |
 | A-10 | 8. Attachment limit | Treat 10 MB as the working limit. Above it, send a short-lived download link instead | `EMAIL_MAX_ATTACHMENT_BYTES` | Ops | Yes |
 | A-11 | 9. Inventor versions and templates | Unknown. Real worker is deferred. A mock worker implements the job contract | `docs/phase3/cad-contract/` | CAD owner | Yes |
 

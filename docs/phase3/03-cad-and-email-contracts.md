@@ -115,9 +115,10 @@ class EmailSender(Protocol):
 
 | Implementation | Where used |
 |---|---|
-| `SmtpEmailSender` (STARTTLS, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`) | Staging and production. Local development points it at Mailpit |
+| `SmtpEmailSender` (STARTTLS, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`) | Local development (Mailpit) and any host that allows outbound SMTP |
 | `FakeEmailSender` (records messages in memory, can simulate failures) | Automated tests |
-| Provider-API sender (SES, Resend, Postmark) | Future, behind the same interface |
+| `BrevoEmailSender` (HTTP API, `EMAIL_PROVIDER=brevo`, `EMAIL_API_KEY`, [ADR-003](../adr/0003-brevo-http-api-in-production.md)) | Deployed environments where SMTP is blocked (Railway Free) |
+| Other provider-API sender (SES, Resend, Postmark) | Future, behind the same interface |
 
 ### `SEND_QUOTATION_EMAIL` job
 
