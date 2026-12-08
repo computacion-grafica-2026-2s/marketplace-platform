@@ -14,7 +14,7 @@ The source plan (section 11) lists business rules that must come from the busine
 | A-08 | 7. Order after confirmation | Order is created immediately as `CONFIRMED`, with no admin review | `CONFIRMATION_REQUIRES_REVIEW=false` | Business owner | Yes |
 | A-09 | 8. Email provider and sender domain | `EmailSender` interface ([ADR-002](adr/0002-email-sender-interface.md)). Local development: SMTP to Mailpit. Deployed (Railway Free plan blocks SMTP): Brevo HTTP API ([ADR-003](adr/0003-brevo-http-api-in-production.md)) with a verified sender. Production needs a sender domain with SPF, DKIM and DMARC; the team has none yet | `EMAIL_*` env | Business owner / ops | Yes |
 | A-10 | 8. Attachment limit | Treat 10 MB as the working limit. Above it, send a short-lived download link instead | `EMAIL_MAX_ATTACHMENT_BYTES` | Ops | Yes |
-| A-11 | 9. Inventor versions and templates | Unknown. Real worker is deferred. A mock worker implements the job contract | `docs/phase3/cad-contract/` | CAD owner | Yes |
+| A-11 | 9. Inventor versions and templates | Unknown. Real worker is deferred. A mock worker implements the job contract. **Replaced for products with a model by [ADR-004](adr/0004-prebuilt-3d-catalog.md):** no Inventor is used. The mock worker and contract stay for products without a model | `docs/phase3/cad-contract/` | CAD owner | Yes |
 
 ## Project requirements stated by the owner
 
@@ -30,11 +30,12 @@ The source plan (section 11) lists business rules that must come from the busine
 | D-02 | Quantity of a component multiplies material demand but **not** duration (manufacturing capacity is unconstrained) | Source plan §2.4 initial assumptions |
 | D-03 | `PROCUREMENT` activities are generated per quotation from missing material and lead time. They are not stored as predefined operations | Procurement depends on stock at quotation time |
 | D-04 | One procurement task per material, sized to the aggregated missing quantity, and it precedes every operation that consumes that material | Conservative and simple. Avoids double counting |
-| D-05 | The CAD worker returns the PDF to the backend through an authenticated internal upload endpoint. The backend holds it in a temporary directory | The Windows worker and Linux backend share no filesystem |
+| D-05 | The CAD worker returns the PDF to the backend through an authenticated internal upload endpoint. The backend holds it in a temporary directory. Still true for the mock worker. Prebuilt catalog PDFs are downloaded from the bucket to a temporary directory instead ([ADR-004](adr/0004-prebuilt-3d-catalog.md)) | The Windows worker and Linux backend share no filesystem |
 | D-06 | The confirmation token is valid until the quotation's `expires_at` | One expiry concept for the customer |
 | D-07 | `RESERVATION_FAILED` exists as an order status only for the alternate review policy. With A-06 and A-08 defaults, no order row is created on shortfall | Source plan lists the status. The default policy does not need it |
 | D-09 | Confirming an order (POST) requires the valid token **and** a logged-in session of the quotation's owner. The GET preview needs only the token | Defense in depth against forwarded or leaked email links. Business may relax it |
 | D-10 | Customers cannot cancel orders in the first release. Cancellation is an admin action | Not specified by the source plan |
+| D-11 | The 3D catalog has one product per template, and the options a customer picks are ENUM parameters (music box: 15 combinations, exterior furniture: 36). Other groups: interior furniture and drone chassis are still undefined. Free-form parameters are out of scope ([contract](phase5/01-model-catalog-contract.md), [ADR-004](adr/0004-prebuilt-3d-catalog.md)) | Keeps the catalog finite so it can be generated ahead of time. The owner may veto it |
 | D-08 | All product data (parameters, BOM, durations, prices, stock) in the docs is illustrative placeholder data | Real values are not available |
 
 ## Section 11 coverage check
