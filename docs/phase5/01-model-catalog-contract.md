@@ -71,6 +71,16 @@ Field rules:
 - Size budget: each PDF must be smaller than 3.5 MB (3,500,000 bytes, because it is attached through Brevo, see [ADR-003](../adr/0003-brevo-http-api-in-production.md)). The backend hard limit is 10 MB. GLB target: smaller than 3 MB (a target, not enforced by the schema).
 - The schema enforces the structure of each entry, `schema_version` equal to 1, the PDF size limit and the path shape. It cannot check that every path carries the same `<version>` as the top-level `version`, that `key` is unique, or that `(template_id, parameters)` is unique. The builder and the backend tests must check those three.
 
+### GLB conventions
+
+The GLB follows the glTF 2.0 specification so that any viewer shows it at the right size and orientation:
+
+- **Units: meters.** The builder converts the CAD millimeters with a factor of `0.001`. The input STEP and the generators stay in millimeters ([section 6](#6-common-rules)).
+- **Up axis: +Y.** CAD models use +Z up, so the builder maps a CAD point `(x, y, z)` to `(x * 0.001, z * 0.001, -y * 0.001)` (a proper rotation: face orientation is kept).
+- **Nodes.** One node per part, named exactly as in `parts[].name`. At most 2 levels below the root (root, sub-assembly, part). One PBR material per part with the part color.
+- `asset.extras.units` states `"m"` and `asset.extras.source_units` states `"mm"` for traceability.
+- The viewer frames the model from its bounding box, so it does not depend on the scale. The conventions above matter for other tools (AR, DCC, glTF validators).
+
 ## 4. Lookup rules
 
 - The backend looks a model up by `(template_id, parameters)` with **exact equality**.
@@ -93,7 +103,7 @@ In the original Inventor macro the parasol state only applies when there is a pa
 
 ## 6. Common rules
 
-- Model units are **millimeters**. (The Inventor macro used centimeters: convert.)
+- Model units are **millimeters** in STEP files and generators. (The Inventor macro used centimeters: convert.) The published GLB is in meters, see [GLB conventions](#glb-conventions).
 - Part names use only `[A-Za-z0-9_-]`. Each part has an RGB color.
 - Interface text is in Spanish. Code and comments are in English.
 - No secrets in the repository. Bucket credentials come from environment variables with fixed names for everyone: `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` (see [`env-examples/backend.env.example`](../../env-examples/backend.env.example)).
