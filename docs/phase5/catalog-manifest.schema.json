@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marketplace.example.invalid/schemas/catalog-manifest.schema.json",
+  "title": "Catalog manifest v1",
+  "description": "catalog/<version>/manifest.json. One entry per valid product combination. See docs/phase5/01-model-catalog-contract.md. The schema cannot check that every path contains the same <version> as the top-level version, that keys are unique, or that (template_id, parameters) pairs are unique; the catalog-builder and the backend tests check those.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "version", "generated_at", "generator", "models"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}$",
+      "description": "UTC timestamp YYYYMMDDTHHMMSSZ, a dash and the first 7 characters of the git commit."
+    },
+    "generated_at": {"type": "string", "format": "date-time"},
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "git_sha"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "git_sha": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"}
+      }
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/model"}
+    }
+  },
+  "$defs": {
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group", "template_id", "parameters", "key", "pdf", "glb", "poster", "parts", "triangles"],
+      "properties": {
+        "group": {"enum": ["cajas_musicales", "muebles_exterior", "muebles_interior", "chasis_drones"]},
+        "template_id": {"type": "string", "minLength": 1},
+        "parameters": {
+          "type": "object",
+          "description": "Exact-match lookup key together with template_id. All values are strings: ENUM options by their value, numbers as canonical decimal strings (\"1200\", not 1200 and not \"1200.0\").",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+          "additionalProperties": {"type": "string", "minLength": 1}
+        },
+        "key": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+        "pdf": {"$ref": "#/$defs/pdf_asset"},
+        "glb": {"$ref": "#/$defs/glb_asset"},
+        "poster": {"$ref": "#/$defs/poster_asset"},
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "label"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+              "label": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "triangles": {"type": "integer", "minimum": 1}
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "size_bytes", "sha256"],
+      "properties": {
+        "path": {"type": "string"},
+        "size_bytes": {"type": "integer", "minimum": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "pdf_asset": {
+      "allOf": [{"$ref": "#/$defs/asset"}],
+      "properties": {
+        "path": {"pattern": "^catalog/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}/[a-z_]+/[a-z0-9-]+\\.pdf$"},
+        "size_bytes": {"exclusiveMaximum": 3500000}
+      }
+    },
+    "glb_asset": {
+      "allOf": [{"$ref": "#/$defs/asset"}],
+      "properties": {
+        "path": {"pattern": "^catalog/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}/[a-z_]+/[a-z0-9-]+\\.glb$"}
+      }
+    },
+    "poster_asset": {
+      "allOf": [{"$ref": "#/$defs/asset"}],
+      "properties": {
+        "path": {"pattern": "^catalog/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}/[a-z_]+/[a-z0-9-]+\\.jpg$"}
+      }
+    }
+  }
+}

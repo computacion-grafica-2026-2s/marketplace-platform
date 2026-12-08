@@ -1,0 +1,846 @@
+{
+  "catalog-manifest": {
+    "valid": [
+      {
+        "schema_version": 1,
+        "version": "20261208T153000Z-ab12cd3",
+        "generated_at": "2026-12-08T15:30:00Z",
+        "generator": {
+          "name": "catalog-builder",
+          "git_sha": "ab12cd3"
+        },
+        "models": [
+          {
+            "group": "muebles_exterior",
+            "template_id": "exterior-study",
+            "parameters": {
+              "forma": "rectangular",
+              "capacidad": "6",
+              "sombrilla": "abierta",
+              "acabado": "madera"
+            },
+            "key": "rectangular-6-abierta-madera",
+            "pdf": {
+              "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+              "size_bytes": 184330,
+              "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+            },
+            "glb": {
+              "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+              "size_bytes": 912000,
+              "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+            },
+            "poster": {
+              "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+              "size_bytes": 41000,
+              "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+            },
+            "parts": [
+              {
+                "name": "Base_Mesa",
+                "label": "Base de la mesa"
+              },
+              {
+                "name": "Tablero",
+                "label": "Tablero"
+              }
+            ],
+            "triangles": 22012
+          },
+          {
+            "group": "cajas_musicales",
+            "template_id": "music-box",
+            "parameters": {
+              "diseno": "mandala",
+              "tamano": "pequeno"
+            },
+            "key": "mandala-pequeno",
+            "pdf": {
+              "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+              "size_bytes": 176128,
+              "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+            },
+            "glb": {
+              "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+              "size_bytes": 700000,
+              "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+            },
+            "poster": {
+              "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+              "size_bytes": 36000,
+              "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+            },
+            "parts": [
+              {
+                "name": "Caja",
+                "label": "Caja"
+              },
+              {
+                "name": "Tapa_electronica",
+                "label": "Tapa electrónica"
+              },
+              {
+                "name": "Tapa_bisagra",
+                "label": "Tapa con bisagra"
+              },
+              {
+                "name": "Pasador",
+                "label": "Pasador"
+              }
+            ],
+            "triangles": 16044
+          }
+        ]
+      }
+    ],
+    "invalid": [
+      {
+        "reason": "parameter value is a number, not a string",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": 6,
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "PDF is 3,500,000 bytes or more (Brevo attachment limit)",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 3500000,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "part name contains spaces and an accent",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base mesa ñ",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "sha256 is not 64 lowercase hex characters",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "ABC"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "key has uppercase letters and underscores",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "Rectangular_6",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "missing required field poster",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "unknown group",
+        "payload": {
+          "schema_version": 1,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_jardin",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      },
+      {
+        "reason": "schema_version is not 1",
+        "payload": {
+          "schema_version": 2,
+          "version": "20261208T153000Z-ab12cd3",
+          "generated_at": "2026-12-08T15:30:00Z",
+          "generator": {
+            "name": "catalog-builder",
+            "git_sha": "ab12cd3"
+          },
+          "models": [
+            {
+              "group": "muebles_exterior",
+              "template_id": "exterior-study",
+              "parameters": {
+                "forma": "rectangular",
+                "capacidad": "6",
+                "sombrilla": "abierta",
+                "acabado": "madera"
+              },
+              "key": "rectangular-6-abierta-madera",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.pdf",
+                "size_bytes": 184330,
+                "sha256": "f1b755e24a706796e64dfcb5b93f9a6c147913d26f6b5fc6043ac3daa3392f9e"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.glb",
+                "size_bytes": 912000,
+                "sha256": "3a31d563371bcd08ea61871d94110b217193b5c83eef3f88e315e4951eb0e193"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/muebles_exterior/rectangular-6-abierta-madera.jpg",
+                "size_bytes": 41000,
+                "sha256": "ad6d872b281fadb6e092e77a32d416ccd623f5cc5cec5eda7223a6b279cb3870"
+              },
+              "parts": [
+                {
+                  "name": "Base_Mesa",
+                  "label": "Base de la mesa"
+                },
+                {
+                  "name": "Tablero",
+                  "label": "Tablero"
+                }
+              ],
+              "triangles": 22012
+            },
+            {
+              "group": "cajas_musicales",
+              "template_id": "music-box",
+              "parameters": {
+                "diseno": "mandala",
+                "tamano": "pequeno"
+              },
+              "key": "mandala-pequeno",
+              "pdf": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.pdf",
+                "size_bytes": 176128,
+                "sha256": "b8978c9054f8d8a5e3f360452ddbb85dca604079921aa7d5b44373f9dfe3cd14"
+              },
+              "glb": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.glb",
+                "size_bytes": 700000,
+                "sha256": "59de6603002ff9fe414aae850c5490333912f84e7bd454585f733e0fa65e4554"
+              },
+              "poster": {
+                "path": "catalog/20261208T153000Z-ab12cd3/cajas_musicales/mandala-pequeno.jpg",
+                "size_bytes": 36000,
+                "sha256": "8019ff61d15c9145559a2ddc4f7f80407739f157c15afc8b6ed326c9e54096b7"
+              },
+              "parts": [
+                {
+                  "name": "Caja",
+                  "label": "Caja"
+                },
+                {
+                  "name": "Tapa_electronica",
+                  "label": "Tapa electrónica"
+                },
+                {
+                  "name": "Tapa_bisagra",
+                  "label": "Tapa con bisagra"
+                },
+                {
+                  "name": "Pasador",
+                  "label": "Pasador"
+                }
+              ],
+              "triangles": 16044
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
