@@ -1,5 +1,7 @@
 # Phase 3c: CAD Job Contract, Mock Worker and Email Sender
 
+> **Note (ADR-004).** [ADR-004](../adr/0004-prebuilt-3d-catalog.md) replaces the plan of generating each quotation PDF with a real Inventor worker on Windows. Products that have a model in the prebuilt 3D catalog get their PDF 3D from the catalog ([contract](../phase5/01-model-catalog-contract.md)), and no CAD job is created for them. **Still valid in this document:** the CAD job contract (section 1, schemas in `cad-contract/`), the mock worker (section 2) and the email sender (section 4), which remain the path for products that have no prebuilt model. **Replaced:** section 3, the checklist for a real Inventor worker, which is no longer planned.
+
 Schemas: [`cad-contract/`](cad-contract/) (JSON Schema draft 2020-12). Examples and negative cases: [`examples.json`](cad-contract/examples.json). All example values are placeholders. Every example was validated against its schema (4 valid and 7 invalid cases behave as expected).
 
 ## 1. CAD contract
@@ -75,6 +77,8 @@ Purpose: let backend and frontend development and CI run without Inventor (A-11)
 | Idempotency | The same `idempotency_key` produces the same result without a second PDF |
 
 ## 3. Later spike: real Inventor worker checklist
+
+> **Replaced by [ADR-004](../adr/0004-prebuilt-3d-catalog.md).** Kept for history. A real Inventor worker is no longer planned.
 
 Not part of this release (A-11). Before implementation, one representative product must pass this proof of concept:
 

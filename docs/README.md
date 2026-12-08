@@ -10,7 +10,7 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 |---|---|---|
 | 00 | [Assumptions register](00-assumptions.md) | Task 1 |
 | 01 | [Glossary and conventions](01-glossary-and-conventions.md) | Task 1 |
-| ADR | [Decision records](adr/) ([template](adr/0000-template.md), [ADR-001](adr/0001-postgresql-only-modular-monolith.md), [ADR-002](adr/0002-email-sender-interface.md), [ADR-003](adr/0003-brevo-http-api-in-production.md)) | Task 1, 11 |
+| ADR | [Decision records](adr/) ([template](adr/0000-template.md), [ADR-001](adr/0001-postgresql-only-modular-monolith.md), [ADR-002](adr/0002-email-sender-interface.md), [ADR-003](adr/0003-brevo-http-api-in-production.md), [ADR-004](adr/0004-prebuilt-3d-catalog.md)) | Task 1, 11 |
 | P1a | [Core ERD: identity, catalog, materials](phase1/01-erd-core.md) | Task 2 |
 | P1b | [BOM, operations and DAG model](phase1/02-bom-operations-dag.md) | Task 3 |
 | P1c | [Quotations, orders, jobs: ERD and dictionary](phase1/03-quotations-orders-jobs.md) | Task 4 |
@@ -24,6 +24,9 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 | P3c | [CAD, mock worker and email contracts](phase3/03-cad-and-email-contracts.md), [JSON Schemas](phase3/cad-contract/) | Task 11 |
 | P3d | [Error, retry, idempotency and security policy](phase3/04-reliability-and-security-policy.md) | Task 12 |
 | P4 | [Repositories and operations](phase4/01-repositories-and-operations.md), [`compose/`](../compose/), [env examples](../env-examples/) | Task 13 |
+| P5a | [3D model catalog contract](phase5/01-model-catalog-contract.md), [manifest schema](phase5/catalog-manifest.schema.json) and [examples](phase5/catalog-manifest.examples.json) | ADR-004 |
+| P5b | [Model delivery specification](phase5/02-model-delivery-spec.md) | ADR-004 |
+| P5c | [Guía de entrega de modelos para otros grupos](phase5/03-guia-entrega-modelos-grupos.md) (Spanish) | ADR-004 |
 | 99 | [Consistency review, risks, roadmap](99-review-risks-roadmap.md) | Task 14 |
 | AP | [Agent prompts and steering files for implementation](agent-prompts/README.md) | Handoff |
 
@@ -31,7 +34,7 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 
 1. Assumptions and glossary (00, 01).
 2. Phase 1 (data model), then Phase 2 (planning rules, which depend on the model).
-3. Phase 3 (API and contracts), then Phase 4 (repos and operations).
+3. Phase 3 (API and contracts), then Phase 4 (repos and operations), then Phase 5 (3D model catalog, which amends the CAD flow of Phase 3).
 4. The review document (99) for the traceability matrix, risk register and implementation backlog.
 
 ## Fixed decisions (from the source plan)

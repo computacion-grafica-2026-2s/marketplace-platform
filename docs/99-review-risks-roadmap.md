@@ -36,7 +36,7 @@ Checks run across the document set:
 
 | ID | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | **Inventor automation proves unreliable** (COM stability, licensing, unattended use, crashes) | High | High | Contract-first design and a mock worker. A feasibility spike (stage 0) before committing to Python/COM or C#. Timeouts, process kill and restart, isolated work copies |
+| R1 | **Inventor automation proves unreliable** (COM stability, licensing, unattended use, crashes) | High | High | Contract-first design and a mock worker. A feasibility spike (stage 0) before committing to Python/COM or C#. Timeouts, process kill and restart, isolated work copies. **Replaced by [ADR-004](adr/0004-prebuilt-3d-catalog.md):** models are generated at build time, with no Inventor |
 | R2 | Pricing and costing rules are not defined by the business | High | High | Pricing structure and audit trail only. No invented rates. `pricing_configured` flag. Business sign-off before launch (A-03) |
 | R3 | Unknown lead times and transport rates produce unusable estimates | Medium | Medium | Explicit `UNAVAILABLE` state, optional admin fallbacks, `REQUIRES_REVIEW` queue |
 | R4 | Over-reservation or duplicate orders under concurrency | Low (by design) | High | Row locks in fixed order, unique constraints, CHECK constraints, concurrency tests (C1 to C13) |
@@ -72,7 +72,7 @@ Follows the source plan's stages 0 to 8. The **mock CAD worker comes first**, an
 | 14 | 7 | frontend | Confirmation page (preview then confirm), order history | End-to-end flow works in the Compose stack |
 | 15 | 7 | backend, frontend | Admin: materials, prices, inventory, rates, quotation review, job monitor | Admin can maintain master data, with audit entries |
 | 16 | 8 Hardening | all | Security review, monitoring, backups with restore test, cross-repo smoke test in CI | Production-readiness review passed |
-| 17 | 0 Spike (parallel, later) | cad-worker | Inventor proof of concept per the [checklist](phase3/03-cad-and-email-contracts.md) | Repeatable PDF from a real template, then the real worker passes the same contract tests |
+| 17 | 0 Spike (parallel, later) | cad-worker | Inventor proof of concept per the [checklist](phase3/03-cad-and-email-contracts.md). **Replaced by [ADR-004](adr/0004-prebuilt-3d-catalog.md)** | Repeatable PDF from a real template, then the real worker passes the same contract tests |
 
 ## 4. Traceability: source plan requirements to documents
 
