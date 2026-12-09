@@ -6,6 +6,20 @@
 
 name: marketplace
 
+# Host ports are variables so that a second stack (another Compose project name) can run next to yours.
+# Defaults are the usual ports; see compose/.env.example.
+#
+# Same-origin API proxy (frontend README "Same-origin API proxy and deployment"): the browser talks only to the
+# frontend (http://localhost:3000/api/v1/*), which forwards to the backend over the Compose network. PROXY_SHARED_SECRET
+# (frontend) and TRUSTED_PROXY_SECRET (backend) are the same LOCAL DEVELOPMENT value: with it the backend trusts the
+# X-Forwarded-For header sent by the frontend and counts the per-IP limits per client.
+x-proxy-secret: &proxy-secret ${PROXY_SHARED_SECRET:-local-dev-proxy-secret-0123456789}
+# TRUSTED_PROXY_SECRET follows PROXY_SHARED_SECRET unless you set it (even to an empty value, which turns the trust off:
+# the e2e script uses that to observe the backend without the secret).
+x-backend-env: &backend-env
+  TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET-${PROXY_SHARED_SECRET:-local-dev-proxy-secret-0123456789}}
+  APP_BASE_URL: ${FRONTEND_ORIGIN:-http://localhost:3000}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -14,7 +28,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-marketplace}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-computaciongrafica26}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,11 +40,15 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports:
-      - "127.0.0.1:8025:8025"   # web UI
-      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"   # web UI
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"   # SMTP
 
   migrate:
     build: ../../marketplace-backend
+    environment:
+      <<: *backend-env
+      # The seed refuses the placeholder and passwords shorter than 12 characters. LOCAL DEVELOPMENT value (APP_ENV=development).
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-local-dev-admin-password}
     command: ["sh", "-c", "alembic upgrade head && python -m scripts.seed"]
     env_file: ./env/backend.env
     depends_on:
@@ -39,10 +57,11 @@ services:
 
   backend:
     build: ../../marketplace-backend
+    environment: *backend-env
     command: ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     env_file: ./env/backend.env
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
       - cad-temp:/var/lib/marketplace/tmp
     depends_on:
@@ -51,6 +70,7 @@ services:
 
   quotation-worker:
     build: ../../marketplace-backend
+    environment: *backend-env
     command: ["python", "-m", "app.workers.quotation_worker"]
     env_file: ./env/backend.env
     volumes:
@@ -60,6 +80,7 @@ services:
 
   email-worker:
     build: ../../marketplace-backend
+    environment: *backend-env
     command: ["python", "-m", "app.workers.email_worker"]
     env_file: ./env/backend.env
     volumes:
@@ -78,13 +99,14 @@ services:
   frontend:
     build:
       context: ../../marketplace-frontend
-      # NEXT_PUBLIC_* is inlined at build time: env_file does not reach the browser bundle. Without this argument
-      # the image calls the Railway backend (the Dockerfile default).
-      args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+      # No build argument: NEXT_PUBLIC_API_BASE_URL defaults to the relative /api/v1 (same origin as the page).
+      # The proxy settings below are read at run time.
     env_file: ./env/frontend.env
+    environment:
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:8000}
+      PROXY_SHARED_SECRET: *proxy-secret
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-3000}:3000"
     depends_on:
       backend: { condition: service_started }
 
