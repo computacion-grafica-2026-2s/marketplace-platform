@@ -3,7 +3,9 @@
 Guía para que el equipo despliegue la plataforma en el panel de Railway con la arquitectura que quedó después de T10 (PDF temporal en el
 bucket), T11a (proxy de mismo origen en el frontend) y T11b (IP del cliente detrás del proxy). Se probó de punta a punta en Docker Compose
 (MinIO en lugar del bucket de Railway, Mailpit en lugar de Brevo): ver [`docs/phase5/04-local-run.md`](../phase5/04-local-run.md). **No** se
-ejecutó nada en Railway. Todo lo que dependa del panel o del comportamiento real de Railway, Brevo o el bucket queda marcado como *sin verificar*.
+ejecutó nada en Railway antes del 9 de diciembre de 2026. Ese día se siguió esta guía en el proyecto real (plan Free) y lo comprobado lleva la marca
+*verificado en Railway*; el resumen, los comandos de la CLI que funcionaron y las diferencias con lo supuesto están en la sección 12. Todo lo demás que dependa del panel o del
+comportamiento real de Railway, Brevo o el bucket sigue marcado como *sin verificar*.
 
 Decisiones relacionadas: [ADR-003](../adr/0003-brevo-http-api-in-production.md) (Brevo por HTTP) y
 [ADR-004](../adr/0004-prebuilt-3d-catalog.md) (catálogo 3D precalculado en un bucket).
@@ -51,6 +53,7 @@ navegador ──https──> bucket (URL prefirmada del GLB, CORS) └── moc
 | **SMTP saliente bloqueado** (puertos 25, 465, 587) | El correo sale por la API HTTPS de Brevo. En Railway no se usa SMTP ni Mailpit. |
 | **No se comparte un disco entre servicios** | Backend, worker de cotización y worker de correo no pueden compartir `cad-temp`. El PDF temporal vive en el bucket. |
 | **Un solo volumen por proyecto en el plan Free** | Ya lo usa Postgres. Ningún otro servicio puede tener volumen. |
+| **Tope de recursos por proyecto en el plan Free** (*verificado en Railway*) | Con cinco servicios (`backend`, `frontend`, `quotation-worker`, mock CAD y `Postgres`) más el bucket, Railway rechazó crear un sexto con `Free plan resource provision limit exceeded. Please upgrade to provision more resources!`. **No se puede crear `email-worker` como servicio aparte**: usa la variante de la sección 2.1 o pasa a un plan de pago. |
 | **El bucket solo es accesible por red pública** (documentación de Railway) | El tráfico de los servicios al bucket cuenta como *egress* del servicio. El volumen esperado es pequeño (PDF de 50 a 280 KB por cotización). |
 | **Configuración de ciclo de vida del bucket: no soportada** (documentación de Railway) | No se puede aplicar una regla que borre `tmp/` por antigüedad. El único respaldo es el barrido del backend (sección 6.4). |
 | **Claves del bucket con permisos acotados: no documentadas** | Se asume una sola clave de lectura y escritura. Sección 6.3. |
@@ -77,9 +80,42 @@ Por qué el *pre-deploy* va **solo en el backend**:
   su primera consulta puede fallar y el trabajo se reintenta (el worker reintenta con espera). Para evitarlo, despliega el backend primero (sección 8).
 - Se envuelve en `sh -c '…'` porque no sabemos si Railway ejecuta el comando con un intérprete que entienda `&&` (*sin verificar*). Con `sh -c` funciona en ambos casos.
 
+**Cómo cambiar estas opciones sin el panel** (*verificado en Railway*): la CLI 5.80 no tiene un comando para el *pre-deploy* ni para el *start command*, pero la API GraphQL sí
+(`railway api`). Con `variables.json` = `{"serviceId": "<id del servicio>", "environmentId": "<id del entorno>", "input": {"preDeployCommand": ["sh -c '…'"]}}`:
+
+```bash
+railway api 'mutation($serviceId: String!, $environmentId: String, $input: ServiceInstanceUpdateInput!) { serviceInstanceUpdate(serviceId: $serviceId, environmentId: $environmentId, input: $input) }' --variables @variables.json
+```
+
+`preDeployCommand` es una lista de cadenas (una sola, con todo el comando); `startCommand` es una cadena. Los identificadores salen de `railway service list` y `railway status --json`.
+**El cambio solo se aplica en el despliegue siguiente y `railway redeploy` a secas no lo recoge**: reutiliza la configuración del despliegue anterior. Usa `railway redeploy -s <servicio> -y --from-source`
+(*verificado en Railway*: con `redeploy` a secas el seed no corrió; con `--from-source` sí, y el log mostró `Seed complete (APP_ENV=development).`).
+
+**El *pre-deploy* sin `sh -c` no se ejecutó** (*verificado en Railway*). En la primera ejecución el servicio ya tenía `alembic upgrade head && /opt/venv/bin/python -m scripts.seed` escrito sin `sh -c`
+y el seed nunca corrió, aunque el despliegue figuraba como correcto. Escríbelo siempre con `sh -c '…'`.
+
+### 2.1 Variante para el plan Free: un solo servicio con los dos workers
+
+Como el plan Free no permite un sexto servicio (sección 1.2), el worker de cotización y el de correo pueden compartir servicio (*verificado en Railway*). En `quotation-worker` usa este *start command*:
+
+```text
+bash -c 'trap "kill 0" TERM INT; python -m app.workers.email_worker & python -m app.workers.quotation_worker & wait -n; kill 0; exit 1'
+```
+
+- Los dos procesos arrancan en paralelo. Si uno termina, `wait -n` lo detecta, `kill 0` detiene al otro y el contenedor sale con código 1, de modo que Railway lo reinicia (`ON_FAILURE`). Sin esto, un worker muerto pasaría inadvertido.
+- `bash` existe en la imagen (`python:3.14-slim`, Debian). `trap` reenvía la señal de parada a los dos procesos.
+- Memoria medida: unos 107 MB por proceso, unos 215 MB en total. Cabe en el plan Free con menos margen que dos servicios.
+- Variables: el servicio ya tiene todo lo que valida el worker de correo (las tres tablas 3.3 se aplican igual), no hay variables nuevas.
+- Contras: los logs de los dos workers se mezclan y un fallo grave de uno reinicia al otro. Si más adelante hay un plan de pago, crea `email-worker` con `python -m app.workers.email_worker` y vuelve el comando original (`python -m app.workers.quotation_worker`).
+- **La primera vez que arranca el worker de correo procesa la cola acumulada**: en el despliegue real había 8 jobs de correo de cotizaciones viejas y los 8 terminaron `FAILED` con `EMAIL_PDF_MISSING` (sus PDF estaban en el disco local, sección 10). Si hay cotizaciones antiguas sin enviar, ese es el resultado esperado.
+
 Los cuatro servicios de Python escuchan o consultan por la **red privada**. Si el frontend responde `502 UPSTREAM_UNAVAILABLE` con `BACKEND_INTERNAL_URL`
-bien escrita, revisa la sección 10: Railway documenta que la red privada de algunos entornos es solo IPv6 y `uvicorn --host 0.0.0.0` solo escucha IPv4
-(*sin verificar*; la solución sería arrancar el backend con `--host ::`).
+bien escrita, revisa la sección 10: Railway documenta que la red privada de algunos entornos es solo IPv6 y `uvicorn --host 0.0.0.0` solo escucha IPv4.
+*Verificado en Railway*: en este entorno la red privada funcionó con `--host 0.0.0.0` (el frontend llegó al backend por `http://marketplace-backend.railway.internal:8000`), así que
+`--host ::` no hizo falta. Solo sería necesario en un entorno donde falle.
+
+**Nombres reales de los servicios.** En el despliegue existente los servicios se llamaban `marketplace-backend`, `marketplace-frontend`, `quotation-worker` y `marketplace-cad-worker`, no como en las tablas.
+Adapta todas las referencias `${{marketplace-backend.…}}` y la URL privada (`marketplace-backend.railway.internal:8000`) en lugar de renombrar los servicios.
 
 ## 3. Variables por servicio
 
@@ -87,10 +123,10 @@ bien escrita, revisa la sección 10: Railway documenta que la red privada de alg
 
 | Para | Referencia | Notas |
 |---|---|---|
-| Usuario, clave, host, puerto y base de Postgres | `${{Postgres.PGUSER}}`, `${{Postgres.PGPASSWORD}}`, `${{Postgres.PGHOST}}`, `${{Postgres.PGPORT}}`, `${{Postgres.PGDATABASE}}` | Se arma `DATABASE_URL`: el backend exige el prefijo `postgresql+psycopg://`, y la variable `DATABASE_URL` que ya publica Railway tiene otro prefijo (`postgresql://`), así que **no** sirve tal cual. |
-| Bucket | `${{Bucket.ENDPOINT}}`, `${{Bucket.BUCKET}}`, `${{Bucket.ACCESS_KEY_ID}}`, `${{Bucket.SECRET_ACCESS_KEY}}`, `${{Bucket.REGION}}` | `Bucket` es el nombre que le des al servicio del bucket en el lienzo. Usa `BUCKET` (nombre S3 real, con sufijo), **no** `RAILWAY_BUCKET_NAME`. |
+| Usuario, clave, host, puerto y base de Postgres | `${{Postgres.PGUSER}}`, `${{Postgres.PGPASSWORD}}`, `${{Postgres.PGHOST}}`, `${{Postgres.PGPORT}}`, `${{Postgres.PGDATABASE}}` | Se arma `DATABASE_URL`: el backend exige el prefijo `postgresql+psycopg://`, y la variable `DATABASE_URL` que ya publica Railway tiene otro prefijo (`postgresql://`), así que **no** sirve tal cual. En un despliegue que ya existe, comprueba antes si `DATABASE_URL` ya empieza por `postgresql+psycopg://` (en el despliegue real ya era así y se conservó). |
+| Bucket | `${{Bucket.ENDPOINT}}`, `${{Bucket.BUCKET}}`, `${{Bucket.ACCESS_KEY_ID}}`, `${{Bucket.SECRET_ACCESS_KEY}}`, `${{Bucket.REGION}}` | `Bucket` es el nombre que le des al servicio del bucket en el lienzo. Usa `BUCKET` (nombre S3 real, con sufijo), **no** `RAILWAY_BUCKET_NAME`. *Verificado en Railway*: `${{Bucket.ENDPOINT}}` se resuelve a `https://t3.storageapi.dev`, aunque `railway variable list -s Bucket` responda `Service 'Bucket' not found` (la CLI no trata el bucket como servicio; las referencias sí funcionan). |
 | Dominio público del frontend | `${{frontend.RAILWAY_PUBLIC_DOMAIN}}` | Solo el host, sin `https://`. |
-| Variables compartidas del proyecto | `${{shared.NOMBRE}}` | Se definen en la configuración del proyecto (*Shared Variables*) y se referencian desde cada servicio (*sin verificar* el nombre exacto del menú). |
+| Variables compartidas del proyecto | `${{shared.NOMBRE}}` | Se definen en la configuración del proyecto (*Shared Variables*) y se referencian desde cada servicio (*sin verificar* el nombre exacto del menú). **La CLI 5.80 no las ofrece** (*verificado en Railway*). Alternativa que funcionó sin panel: crear la variable una vez en un servicio y referenciarla desde los demás, por ejemplo `TRUSTED_PROXY_SECRET` en `marketplace-backend` y `PROXY_SHARED_SECRET=${{marketplace-backend.TRUSTED_PROXY_SECRET}}` en el frontend (así nunca divergen); lo mismo con `EMAIL_API_KEY` en el worker. |
 
 `DATABASE_URL` (en `backend`, `quotation-worker` y `email-worker`; **S**):
 
@@ -133,7 +169,7 @@ Los tres usan la misma imagen y la misma clase de configuración: **los tres val
 | `S3_ACCESS_KEY_ID` | `${{Bucket.ACCESS_KEY_ID}}` | S | ✔ | ✔ | ✔ | |
 | `S3_SECRET_ACCESS_KEY` | `${{Bucket.SECRET_ACCESS_KEY}}` | S | ✔ | ✔ | ✔ | |
 | `S3_REGION` | `${{Bucket.REGION}}` (`auto`) | R | ✔ | ✔ | ✔ | |
-| `S3_ADDRESSING_STYLE` | `auto` (ver 6.5) | R | ✔ | ✔ | ✔ | `auto`, `virtual` o `path` |
+| `S3_ADDRESSING_STYLE` | `virtual` (verificado: el bucket creado informó `urlStyle: virtual-host`; ver 6.5) | R | ✔ | ✔ | ✔ | `auto`, `virtual` o `path` |
 | `CATALOG_ENABLED` | `false` al principio; `true` en el paso 11 del orden de operaciones | R | ✔ | ✔ | ✔ | Los tres con el mismo valor |
 | `CATALOG_REQUIRED_TEMPLATES` | vacía al principio; `music-box,exterior-study,interior-study` junto con `CATALOG_ENABLED=true` | R | ✔ | ✔ | ✔ | Con el catálogo activo, un bucket sin `catalog/current.json` hace fallar la cotización (`CATALOG_NOT_PUBLISHED`) en lugar de usar el worker mock |
 | `CATALOG_MANIFEST_TTL_SECONDS` | no la definas (60) | R | opcional | opcional | opcional | |
@@ -141,6 +177,10 @@ Los tres usan la misma imagen y la misma clase de configuración: **los tres val
 | `TRUSTED_PROXY_SECRET` | `${{shared.PROXY_SECRET}}` | S, C | ✔ | – | – | Solo el backend atiende HTTP. En Compose se pasa a los tres por simplicidad |
 | `DOWNLOAD_LINK_TTL_MINUTES` | no la definas (60) | R | – | – | opcional | Vida del enlace cuando el PDF no cabe como adjunto |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | solo si quieres un administrador de ejemplo; la clave necesita 12 caracteres o más | S | opcional | – | – | El seed solo crea el administrador en `development` y `test` |
+
+**Despliegues anteriores a esta guía.** Un servicio creado con el código viejo puede traer variables de SMTP (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_USE_STARTTLS`) y `CORS_ALLOWED_ORIGINS`.
+Con `EMAIL_PROVIDER=brevo` las de SMTP no se usan y `CORS_ALLOWED_ORIGINS` es opcional; son inertes y se pueden dejar o borrar (en el despliegue real se dejaron). `EMAIL_FROM` con un dominio `.invalid` debe cambiarse por el remitente verificado en Brevo.
+Se comprobó que `Nombre <correo@dominio>` (con el espacio antes de `<`) lo interpreta el backend (`email.utils.parseaddr`).
 
 Las demás variables (`QUOTATION_VALIDITY_DAYS`, `WORKING_DAYS`, `CONFIRMATION_*`, `QUOTATION_RATE_LIMIT_PER_HOUR`, …) tienen valor por defecto y no hace falta definirlas.
 `CAD_TEMP_DIRECTORY` y el volumen `cad-temp` **no se usan** con `TEMP_PDF_STORE=s3`: no montes nada.
@@ -164,6 +204,13 @@ Las demás variables (`QUOTATION_VALIDITY_DAYS`, `WORKING_DAYS`, `CONFIRMATION_*
 | `PROXY_SHARED_SECRET` | `${{shared.PROXY_SECRET}}` | S, C | Idéntica a `TRUSTED_PROXY_SECRET` del backend. Si falta, el límite por IP del backend se vuelve global (sección 10) |
 | `PROXY_MAX_BODY_BYTES` | no la definas (2 MB) | R | Opcional |
 | `NEXT_PUBLIC_API_BASE_URL` | **bórrala** | B | Era la URL pública del backend. Railway la pasa como argumento de compilación al `Dockerfile` y se incrusta en el JavaScript del navegador: si se queda, el navegador seguirá llamando al backend directamente y la sesión se perderá al recargar. Tras borrarla hay que volver a **construir** el frontend (un reinicio no basta) |
+
+*Verificado en Railway*:
+
+- Con la CLI: `railway variable set BACKEND_INTERNAL_URL=… PROXY_SHARED_SECRET='${{marketplace-backend.TRUSTED_PROXY_SECRET}}' --skip-deploys -s marketplace-frontend`, luego `railway variable delete NEXT_PUBLIC_API_BASE_URL -s marketplace-frontend`
+  (**este comando no tiene `--skip-deploys` y puede lanzar un despliegue**) y por último `railway redeploy -s marketplace-frontend -y --from-source` para reconstruir.
+- Tras reconstruir, el JavaScript del navegador ya no contenía la URL pública del backend (se descargaron los archivos de `/_next/static/` del inicio y se buscó el dominio del backend: 0 coincidencias), y `GET https://<frontend>/api/v1/health` respondió 200 por la red privada.
+- **El puerto del frontend es 8080, no 3000**: Railway inyecta `PORT` y Next escucha ahí (el dominio público apuntaba a `targetPort 8080`). No cambies el puerto del dominio.
 
 ### 3.6 `APP_ENV`: por qué se queda en `development` por ahora
 
@@ -214,6 +261,21 @@ ls -l marketplace-*.dump                                           # tamaño dis
 
 Usa un `pg_dump` de la misma versión mayor que la base o más nueva. Guarda el archivo fuera del repositorio (contiene datos de clientes). Cuando termines, **vuelve a desactivar el acceso público** de la base si no lo necesitas.
 
+**Por CLI** (*verificado en Railway*, CLI 5.80). El acceso público es un *proxy TCP*; no hace falta el panel:
+
+```bash
+railway tcp-proxy create --port 5432 -s Postgres --json     # devuelve host y puerto públicos (p. ej. <algo>.proxy.rlwy.net:<puerto>) y un id
+# …pg_dump, consultas…
+railway tcp-proxy delete <id> -s Postgres --yes             # cerrar
+railway tcp-proxy list -s Postgres --json                   # {"proxies": []} = cerrado
+```
+
+- Con el proxy abierto, la `DATABASE_PUBLIC_URL` del panel no es imprescindible: arma `PGHOST` y `PGPORT` con el host y puerto del proxy y toma `PGUSER`, `PGPASSWORD` y `PGDATABASE` de las variables del servicio `Postgres`
+  (`railway variable list -s Postgres --json`), exportándolas **solo al proceso** que ejecuta `pg_dump` o `psql`, sin imprimirlas ni guardarlas. Usa `PGSSLMODE=require`.
+- La versión del servidor sale de la imagen: `railway status --json` mostró `ghcr.io/railwayapp-templates/postgres-ssl:18`, y `select version()` confirmó 18.7. Un `pg_dump` 18.x local sirvió sin contenedor.
+- Tras el respaldo, anota los conteos de todas las tablas (usuarios, cotizaciones, jobs, materiales, precios, parámetros, productos): sirven para comparar después del seed.
+- El proxy no es lo mismo que la conexión por SSH (`railway connect --ssh`, `railway ssh`): esas rutas piden registrar una clave en la cuenta de Railway, y no se usaron.
+
 ### 5.2 Qué hace el *pre-deploy*
 
 `alembic upgrade head && python -m scripts.seed` se ejecuta en cada despliegue del backend.
@@ -227,6 +289,14 @@ Usa un `pg_dump` de la misma versión mayor que la base o más nueva. Guarda el 
   `name`, `description`, `category` ni `is_active`. Un producto que el equipo desactive o renombre a mano **conserva ese estado** en el siguiente despliegue. La única excepción es la lista `RETIRED_PRODUCT_CODES`, que sí impone `is_active=false`.
   En los parámetros existentes solo refresca `inventor_parameter_name` y añade al final las opciones nuevas; no toca etiquetas, valores por defecto ni límites. Para volver todos los parámetros del seed a sus valores originales: `python -m scripts.seed --refresh-parameters` (sobrescribe ediciones manuales de esos parámetros; ejecútalo a mano, no en el *pre-deploy*).
   Lo que no esté definido en el seed (productos creados a mano con otro código) no se toca. Se comprobó una base sembrada con la versión anterior del seed y re-sembrada con la nueva: las 10 tablas quedaron idénticas. La prueba fue sobre una base de Compose, no sobre la de Railway.
+
+*Verificado en Railway* (base real con productos del código anterior): antes del seed había 14 productos activos y ninguno `*_3D`; después, 17 productos con los tres `*_3D` activos y
+los viejos inactivos (los `DRONE_CHASSIS*` siguen activos: no están en `RETIRED_PRODUCT_CODES`). `alembic_version` siguió en `0001`. Usuarios, cotizaciones y pedidos no cambiaron;
+`materials` pasó de 3 a 24, `material_prices` de 3 a 24, `production_operations` de 38 a 76 y `product_parameters` de 31 a 40 (los datos de ejemplo de los productos nuevos, esperado).
+
+**Comprueba que el seed corrió de verdad.** En la primera ejecución real el despliegue figuraba como correcto y el seed no se había ejecutado (el *pre-deploy* estaba escrito sin `sh -c`, sección 2).
+Cuando el *pre-deploy* corre, sus líneas salen en `railway logs <id-del-despliegue> -s <servicio>` justo antes del primer `Starting Container` (en el despliegue real: `Seed complete (APP_ENV=development).` y
+`SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are not both set: no admin created`). Si no aparecen, el seed no corrió, aunque el despliegue figure como correcto. Confírmalo además con la consulta de productos de abajo.
 
 ### 5.3 Verificación
 
@@ -257,6 +327,19 @@ En el lienzo del proyecto: botón de crear, *Bucket*, elige la región (no se pu
 En la pestaña *Credentials* del bucket están `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` y `REGION` (`auto`), y se indica el estilo de URL del bucket (virtual-hosted o *path*).
 Los buckets son privados: no hay buckets públicos. Cada entorno de Railway tiene su propio bucket y sus propias claves.
 
+**Por CLI** (*verificado en Railway*, CLI 5.80): no hace falta el panel.
+
+```bash
+railway bucket create Bucket -r iad --json     # regiones: sjc, iad, ams, sin (no se puede cambiar después). Pon la misma región que los servicios (iad en el despliegue real)
+railway bucket info -b Bucket --json           # nombre, región, objetos y tamaño
+railway bucket credentials -b Bucket --json    # incluye las claves: no lo imprimas ni lo pegues en ningún sitio
+```
+
+La respuesta de `credentials` trae `accessKeyId`, `secretAccessKey`, `bucketName` (el nombre S3 real, p. ej. `bucket-<hash>`), `endpoint` (`https://t3.storageapi.dev`), `region` (`auto`) y `urlStyle` (`virtual-host`).
+El servicio se llama `Bucket` solo porque se lo diste: las referencias `${{Bucket.ENDPOINT}}` funcionan, pero `railway variable list -s Bucket` no lo encuentra (sección 3.1).
+Para usarlas con la AWS CLI sin escribirlas en ningún archivo, léelas en un script que las ponga en el entorno del proceso hijo (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BUCKET`, `ENDPOINT`).
+`aws` 1.x se instaló con `pipx install awscli` (en Arch no hace falta tocar paquetes del sistema). Para el estilo virtual, un archivo de configuración aparte (`AWS_CONFIG_FILE`) con `s3 = addressing_style = virtual` evita editar `~/.aws/config`.
+
 ### 6.2 CORS (visor 3D)
 
 El visor descarga el GLB con `fetch` directo desde el bucket (URL prefirmada), así que el bucket debe responder al origen del frontend. La documentación de Railway muestra cómo configurar CORS
@@ -282,6 +365,16 @@ aws s3api get-bucket-cors --bucket "$BUCKET" --endpoint-url "$ENDPOINT"
 ```
 
 (`ExposeHeaders: Date` deja que el visor corrija la diferencia de reloj; está registrado como deuda técnica del backend.) Compruébalo con una URL prefirmada real (sección 9, punto 6).
+
+***Verificado en Railway*: Railway acepta `put-bucket-cors` con `GET` y `HEAD` y responde las cabeceras, así que la decisión pendiente de abajo no se aplicó.** Con un objeto de prueba y `aws s3 presign`:
+
+- `GET` con `Origin` igual al del frontend: `200` y `Access-Control-Allow-Origin` con ese origen (más `Allow-Methods: GET,HEAD`, `Expose-Headers: Date`, `Max-Age: 3000`).
+- `GET` con otro origen: `200` sin cabeceras `Access-Control-*`.
+- Preflight `OPTIONS` con el origen correcto: `200` con las cabeceras.
+- `HEAD` con la misma URL prefirmada: `403`. No es CORS: la firma es de `GET`. No uses `HEAD` para probar.
+- El navegador real (visor 3D de la caja, la mesa y el escritorio) cargó el GLB sin error de CORS.
+
+La regla depende del origen exacto del frontend: si cambia el dominio, repite `put-bucket-cors`.
 
 **Decisión pendiente si Railway rechaza `put-bucket-cors`** (o lo acepta y luego no responde con las cabeceras): no hay un plan decidido. Las opciones son (a) servir el GLB a través del backend (consume *egress* del servicio y **no está implementado**),
 (b) pedir soporte a Railway, (c) desplegar el visor sin 3D (el PDF del correo sigue funcionando). Decidid antes de activar `CATALOG_ENABLED`. Esto nunca se pudo comprobar localmente, porque MinIO no implementa CORS por bucket (aquí se configura por servidor).
@@ -312,6 +405,8 @@ aws s3 ls "s3://$BUCKET/tmp/" --endpoint-url "$ENDPOINT"     # debe estar casi v
 - Empieza con el valor de la pestaña *Credentials*: `virtual` si dice virtual-hosted, `path` si dice path. Usa `auto` solo si lo habéis probado. Pasa a `virtual` si con `auto` aparecen
   `CATALOG_ACCESS_DENIED`, `CATALOG_MISCONFIGURED` o `TEMP_PDF_MISCONFIGURED` con credenciales correctas, o si una URL prefirmada del GLB no se descarga.
 - Cambiar el valor requiere redesplegar los tres servicios del backend. El estilo afecta también a las URL prefirmadas.
+- *Verificado en Railway*: el bucket nuevo informó `urlStyle: virtual-host`; con `S3_ADDRESSING_STYLE=virtual` las cotizaciones, el PDF temporal y el visor funcionaron. Además, con la AWS CLI en estilo `path` el bucket también
+  aceptó escribir, listar y borrar. Por eso el constructor del catálogo (que no fija el estilo y usa el valor de botocore para un endpoint propio, `path`) funcionó sin cambios.
 
 ## 7. Catálogo
 
@@ -343,6 +438,10 @@ aws s3 ls "s3://$BUCKET/tmp/" --endpoint-url "$ENDPOINT"     # debe estar casi v
    ```
    `catalog/current.json` se escribe al final de la subida: si existe, la versión está completa.
 
+   *Verificado en Railway* (primera ejecución con secretos reales, 9 de diciembre de 2026): el flujo terminó en verde a la primera (se lanzó a las 22:02 UTC y el manifiesto lleva la hora 22:04:28 UTC; el resto fue la subida), con todos sus pasos correctos.
+   `current.json` apuntó a la versión `20261209T220428Z-9211a13`; el manifiesto tiene 69 modelos (`music-box` 15, `exterior-study` 36, `interior-study` 18); hay 209 objetos bajo `catalog/` (69 × 3 archivos más manifiesto y puntero) y 42,8 MB en total.
+   El PDF 3D más grande pesó 280 439 bytes, muy por debajo del tope de 3,5 MB del correo. En el punto 2, `gh secret set` recibió los valores por entrada estándar (`printf '%s' "$VALOR" | gh secret set NOMBRE --repo …`), sin imprimirlos.
+
 ## 8. Orden de operaciones
 
 Hazlo en este orden. Elige un momento sin cotizaciones en curso para los pasos 6 a 8: al cambiar `TEMP_PDF_STORE` de `directory` a `s3`, una cotización cuyo PDF estaba en el disco local terminaría `FAILED` con `EMAIL_PDF_MISSING`.
@@ -362,6 +461,16 @@ Hazlo en este orden. Elige un momento sin cotizaciones en curso para los pasos 6
     `CATALOG_REQUIRED_TEMPLATES=music-box,exterior-study,interior-study`, y vuelve a desplegar los tres. Con `CATALOG_REQUIRED_TEMPLATES` activo, un bucket sin publicar hace fallar la cotización a tiempo en lugar de enviar un PDF sin modelo.
 12. **Verificación completa** (sección 9). Retira el dominio público del backend (9, punto 4).
 
+Notas de la primera ejecución real (*verificado en Railway*):
+
+- **Paso 0, antes de nada: inspecciona.** Un proyecto desplegado desde el código anterior puede estar enlazado al repo con despliegue automático desde `main`: al fusionar los PR, los servicios ya se habían redesplegado con código nuevo y variables viejas y siguieron en línea (los valores por defecto cubrían lo que faltaba). Revisa `railway status --json` (repo, rama, commit, dominios), las variables por nombre y longitud, los logs y el *pre-deploy* actual antes de cambiar nada.
+- **Paso 1, respaldo.** Haz los conteos de referencia antes de que corra un seed (sección 5.1).
+- **Pasos 6 a 9, variables.** Aplícalas con `railway variable set … --skip-deploys` en todos los servicios y redespliega **una vez por servicio** con `railway redeploy -s <servicio> -y --from-source`. Un `redeploy` a secas no recoge cambios de configuración del servicio (sección 2).
+  Orden: backend primero (migración y seed), luego los workers y por último el frontend.
+- **Paso 8, plan Free.** No se puede crear `email-worker` como servicio aparte: usa la variante de la sección 2.1. Si `serviceCreate` o `railway add` fallan con `Free plan resource provision limit exceeded`, es ese límite.
+- **Servicios nuevos desde la CLI.** `railway add -s <nombre> -r <repo> -v CLAVE=valor` se vuelve interactivo y se cuelga o falla en un entorno sin terminal. La alternativa que funciona sin panel es la mutación GraphQL `serviceCreate` con `railway api` (en el plan Free fue rechazada por el límite anterior, así que no se llegó a comprobar que cree el servicio).
+- **Paso 11, activar el catálogo.** Se hizo con `railway variable set CATALOG_ENABLED=true CATALOG_REQUIRED_TEMPLATES=music-box,exterior-study,interior-study --skip-deploys` en el backend y en el servicio de workers, y `--from-source` en ambos. Los dos arrancaron sin errores.
+
 ## 9. Lista de verificación posterior
 
 Sustituye `<frontend>` por el dominio público del frontend.
@@ -378,11 +487,15 @@ Sustituye `<frontend>` por el dominio público del frontend.
    done
    ```
    Esperado: `201` cinco veces y `429` la sexta, sea cual sea `X-Real-IP`. Esto consume tu cupo de registro por una hora y crea usuarios de prueba (bórralos de la base si molestan).
+   **Cuenta los registros previos de tu IP en la última hora**: si ya habías creado una cuenta desde la misma IP, solo verás cuatro `201` y el `429` llegará en el quinto intento. En la ejecución real salió
+   `201 201 201 201 429 429` (1 registro previo + 4 = 5 por hora), que prueba lo mismo: el límite sigue a la IP real y no a la cabecera falsa.
    Si da `201` seis veces o `429` desde la primera para cualquiera, mira el paso 10 (sección 10): puede faltar el secreto en uno de los dos lados.
    En el log del frontend no debe aparecer `api-proxy: PROXY_SHARED_SECRET is not set`.
 3. **Cotización de dron con el worker mock.** Crea una cotización de `DRONE_CHASSIS`: debe llegar a `SENT` y el correo debe traer un PDF.
 4. **Retirar el dominio público del backend.** Mientras exista, quien conozca el secreto del proxy puede enviarle `X-Forwarded-For` falsos (la prueba local lo demostró), y las rutas del backend quedan expuestas sin pasar por el proxy.
    Elimina el dominio público del servicio `backend` (o déjalo sin uso). Comprueba que `https://<frontend>/api/v1/health` sigue respondiendo 200 y que la URL pública antigua del backend ya no responde.
+   *Verificado en Railway*: `railway domain list -s <backend> --json` da el id; `railway domain delete <id> -s <backend> -y` lo retira; después `domain list` devuelve `{"domains": []}`, el dominio antiguo responde `404` (la respuesta del borde de
+   Railway) y `https://<frontend>/api/v1/health` sigue en 200. Haz lo mismo con cualquier worker que tenga dominio público sin motivo (en el despliegue real lo tenía `quotation-worker`).
 5. **Una cotización por producto** (caja musical, mesa de exterior y escritorio de interior) con el correo recibido: PDF adjunto con la anotación 3D (se abre con Adobe Acrobat Reader de escritorio) y la sección «Cómo ver el modelo 3D».
    Revisa también la carpeta de spam. El PDF no debe pasar de 3,5 MB.
 6. **El visor carga el GLB sin error de CORS.** Abre un producto con modelo con las herramientas del navegador abiertas: la petición al bucket debe terminar en 200 y la consola no debe mostrar errores de CORS. Prueba también por línea de comandos:
@@ -410,14 +523,61 @@ Sustituye `<frontend>` por el dominio público del frontend.
 | `FAILED` con `EMAIL_DELIVERY_FAILED` | `EMAIL_FROM` no verificado en Brevo, clave API inválida o IP bloqueada por Brevo | `email-worker` |
 | `FAILED` con `EMAIL_PDF_MISSING` | El PDF temporal no estaba (cambio de `TEMP_PDF_STORE` con cotizaciones en curso, o servicios con bucket distinto) | `email-worker` |
 | El correo llega a spam | Sin dominio propio autenticado (sección 4) | Bandeja de spam |
+| `Free plan resource provision limit exceeded` al crear un servicio (*verificado en Railway*) | El plan Free no admite más servicios en el proyecto (sección 1.2) | Respuesta de `railway api` o del panel. Usa la sección 2.1 |
+| El *pre-deploy* no corrió: no hay productos `*_3D` y el despliegue figura como correcto (*verificado en Railway*) | *Pre-deploy* escrito sin `sh -c`, o `railway redeploy` sin `--from-source` tras cambiarlo | `railway logs <id-del-despliegue>` sin la línea `Seed complete`; consulta de productos (5.3). Corrige con `sh -c '…'` y `railway redeploy -y --from-source` |
+| Al arrancar por primera vez el worker de correo fallan varios jobs con `EMAIL_PDF_MISSING` (*verificado en Railway*) | Cotizaciones antiguas cuyo PDF estaba en disco local; ahora `TEMP_PDF_STORE=s3` | Log del worker (`job failed, not retryable`) y `jobs`/`quotations` en la base. Esperado; no se reintenta |
+| `railway variable list -s Bucket` responde `Service 'Bucket' not found` | La CLI no trata el bucket como servicio | No es un fallo: `${{Bucket.…}}` sí se resuelve (sección 3.1) |
 | El visor 3D no carga y la consola dice CORS | El bucket no tiene la regla de CORS para el origen exacto del frontend | Consola del navegador (sección 6.2) |
 
 Los logs de los servicios están en el panel de cada servicio (despliegues y registros; el nombre exacto de la pestaña es *sin verificar*). El backend y los workers no registran claves, URL prefirmadas ni secretos (comprobado en la prueba local).
 
-## 11. Lo que no se pudo verificar
+## 11. Lo que sigue sin verificar
 
-- Todo el comportamiento real de Railway: panel, *pre-deploy*, referencias, red privada, límites del plan Free.
-- CORS del bucket de Railway, estilo de URL real, claves con permisos acotados y la vida máxima de las URL prefirmadas.
-- Brevo con una cuenta real: adjuntos de este tamaño, entrega en bandeja y bloqueo de IPs.
-- Apertura del PDF 3D en Acrobat (tarea T8).
-- La base de datos real: el seed y la migración se probaron sobre una base nueva de Compose.
+Comprobado en Railway el 9 de diciembre de 2026 (secciones marcadas arriba): *pre-deploy* y seed sobre la base real, referencias, red privada, límite de servicios del plan Free, CORS del bucket, estilo de URL,
+catálogo con secretos reales, proxy del frontend, límite por IP, retirada de dominios y correo con Brevo (cotización y confirmación de pedido aceptadas por Brevo y recibidas por el usuario).
+
+Sigue sin verificar:
+
+- Apertura del PDF 3D en Acrobat de escritorio y la barra amarilla (tarea T8). El usuario confirmó que las cotizaciones y los correos de los tres productos con modelo funcionan, pero no dijo si abrió el PDF en Acrobat ni si el 3D funcionó allí.
+- Entrega en bandeja frente a spam: el remitente fue una cuenta de Gmail, que Brevo no puede autenticar.
+- Claves del bucket con permisos acotados (Railway sigue documentando una sola pareja por bucket) y la vida máxima de las URL prefirmadas (se usó el valor por defecto de 900 s).
+- Un envío con adjunto cercano a 3,5 MB (los PDF reales pesaron como máximo 280 439 bytes).
+- Un entorno con red privada solo IPv6 (en el verificado funcionó IPv4).
+- `serviceCreate` por GraphQL con éxito (se rechazó por el límite del plan Free).
+
+## 12. Registro de la primera ejecución real y comandos de la CLI
+
+Fecha: 9 de diciembre de 2026. Plan Free, proyecto con cuatro servicios de código y Postgres 18 (volumen de 500 MB, 119 MB usados). CLI de Railway 5.80.0 (`npm i -g @railway/cli`).
+La autenticación (`railway login`) la hace el usuario en su terminal; las claves de Brevo y del bucket no se imprimen ni se guardan en archivos del repositorio.
+
+### 12.1 Qué hay que saber de la CLI
+
+| Necesidad | Comando que funcionó | Cuidado |
+|---|---|---|
+| Enlazar proyecto | `railway link -p <id> -e production -w <workspace>` | Hay que dar `-w` si hay varios workspaces. `railway list --json` da los ids |
+| Estado completo | `railway status --json` | Trae repo, rama, commit, *pre-deploy*, comando de arranque, dominios, volúmenes. La CLI solo muestra la configuración del último despliegue |
+| Variables | `railway variable list -s <servicio> --json` | **Incluye los valores sin ocultar.** Procésalo con un script que solo imprima nombres y longitudes |
+| Fijar variables | `railway variable set A=b C=d --skip-deploys -s <servicio>`; un secreto por stdin: `printf %s "$X" \| railway variable set NOMBRE --stdin --skip-deploys -s <servicio>` | Una referencia con `${{…}}` va entre comillas simples en la shell |
+| Borrar variable | `railway variable delete NOMBRE -s <servicio>` | No tiene `--skip-deploys`; puede lanzar un despliegue |
+| Redesplegar | `railway redeploy -s <servicio> -y --from-source` | Sin `--from-source` reutiliza la configuración anterior |
+| Logs | `railway logs -s <servicio> --lines N`, `railway logs <id-despliegue> -s <servicio>` (`-b` para el build) | `--lines` más grande de lo permitido da `Error in limit` |
+| Despliegues | `railway deployment list -s <servicio>` | |
+| Dominios | `railway domain list -s <servicio> --json`, `railway domain delete <id> -s <servicio> -y` | |
+| Proxy TCP de la base | `railway tcp-proxy create --port 5432 -s Postgres --json`, `… delete <id> -s Postgres --yes`, `… list` | Cierra el proxy al terminar |
+| Bucket | `railway bucket create`, `info`, `credentials` | Ver 6.1 |
+| *Pre-deploy*, *start command*, crear servicios | `railway api` con mutaciones GraphQL (`serviceInstanceUpdate`, `serviceCreate`) | `railway api describe <nombre>` muestra el esquema. Ver sección 2 |
+| Métricas | `railway metrics -s <servicio>` | En el servicio de workers: 107 MB con un proceso |
+
+Las ejecuciones largas de `git`, `gh`, `railway logs`, `pg_dump` y `curl` conviene lanzarlas en segundo plano con la salida a un archivo, por si la shell se cuelga.
+
+### 12.2 Cuenta de administrador
+
+- El seed crea el administrador **solo** si `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` están definidas, y solo en `development` y `test`. **Nunca modifica una cuenta existente** (`admin user already exists: left unchanged`).
+- En el despliegue real no había esas variables en Railway: el log decía `no admin created`, pero la base ya tenía un administrador de despliegues anteriores (`role = ADMIN`, creado el 5 de diciembre). Para saber si hay uno:
+  `select email, role, is_active from users where role = 'ADMIN';`.
+- La contraseña no se puede consultar en ningún sitio: la base solo guarda un hash Argon2id (parámetros por defecto de `argon2-cffi`, `app/modules/authentication/passwords.py`). Si se pierde, hay que restablecerla.
+- **Restablecer la contraseña** (*verificado en Railway*): genera una clave aleatoria de 12 caracteres o más, calcula su hash con `argon2.PasswordHasher().hash(clave)` (por ejemplo `uv run --with argon2-cffi python3 script.py`) y ejecuta,
+  con el proxy TCP de la base abierto y dentro de una transacción, `update users set password_hash = '<hash>', updated_at = now() where lower(email) = '<correo>' and role = 'ADMIN';` (debe dar `UPDATE 1`). Pasa el SQL por un archivo temporal con permisos 600 que borras al terminar;
+  guarda la clave nueva en un archivo fuera de los repositorios (permisos 600) y entrégala por ese medio, no por chat. Comprueba el resultado con un inicio de sesión real por el frontend (`POST /api/v1/auth/login`: 200 con la clave nueva, 401 con una incorrecta) y cierra el proxy.
+- Alternativa que no toca la base a mano: borrar el administrador viejo y definir `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` (12 caracteres o más) para que el seed lo cree en el siguiente despliegue; la clave quedaría en las variables de Railway, así que quítalas después.
+  No se probó.
