@@ -117,7 +117,7 @@ Los tres usan la misma imagen y la misma clase de configuración: **los tres val
 | `APP_SECRET_KEY` | `${{shared.APP_SECRET_KEY}}` | S, C | ✔ | ✔ | ✔ | |
 | `APP_BASE_URL` | `https://${{frontend.RAILWAY_PUBLIC_DOMAIN}}` | R | ✔ | ✔ | ✔ | Origen del frontend. Base de los enlaces del correo (visor, confirmación y descarga) |
 | `API_PUBLIC_URL` | **vacía** (no la definas) | R | ✔ | ✔ | ✔ | Vacía, el enlace de descarga usa `APP_BASE_URL` y pasa por el proxy del frontend. Así se puede retirar el dominio público del backend |
-| `CORS_ALLOWED_ORIGINS` | `https://${{frontend.RAILWAY_PUBLIC_DOMAIN}}` | R | ✔ | ✔ | ✔ | La API ya no necesita CORS, pero la configuración **no tiene valor por defecto**: debe existir. No sustituye al CORS del bucket (sección 6.2) |
+| `CORS_ALLOWED_ORIGINS` | no la definas | R | – | – | – | Opcional desde el PR #25 del backend (vacía por defecto = ningún origen). La API ya no necesita CORS porque el navegador habla solo con el frontend. No sustituye al CORS del bucket (sección 6.2) |
 | `DATABASE_URL` | ver 3.1 | S | ✔ | ✔ | ✔ | |
 | `EMAIL_PROVIDER` | `brevo` | R | ✔ | ✔ | ✔ | |
 | `EMAIL_API_KEY` | clave API de Brevo | S | ✔ | ✔ | ✔ | Los tres la validan al arrancar aunque solo el worker de correo envía |
@@ -223,9 +223,10 @@ Usa un `pg_dump` de la misma versión mayor que la base o más nueva. Guarda el 
   (`INTERIOR_STUDY`, `INTERIOR_COMPACT`, `INTERIOR_WIDE`, `TABLE`, `CHAIR`, `EXTERIOR_STUDY`, `EXTERIOR_PERGOLA`, `EXTERIOR_GAZEBO`, …: lista `RETIRED_PRODUCT_CODES` de `scripts/seed.py`) y
   borra las operaciones genéricas de ejemplo antiguas de los productos que define (nombres `Assembly (PLACEHOLDER)`, `Packaging (PLACEHOLDER)`, `Transportation (PLACEHOLDER)`).
   Se repitió el seed sobre una base de Compose ya sembrada y con una existencia editada a mano: **no pisó la existencia** (`on_hand_quantity` conservada) y **no añadió precios, materiales ni usuarios** (24, 24 y 30 antes y después).
-  **Sí restablece `is_active=true` y `name` de los productos que define** (comprobado: un `MUSIC_BOX_3D` desactivado y renombrado a mano volvió activo y con el nombre del seed). Un producto que el equipo desactive a mano **reaparece activo en el siguiente despliegue**;
-  para ocultarlo de forma permanente hay que añadirlo a `RETIRED_PRODUCT_CODES` (cambio en el backend, no hecho aquí). Lo que no esté definido en el seed (productos creados a mano con otro código) no se toca.
-  La prueba fue sobre la base de Compose, no sobre la de Railway.
+  **Desde el PR #25 del backend el seed no pisa decisiones del equipo:** en un producto existente solo refresca `product_type`, `inventor_template_id` e `inventor_template_version`, y **no** toca
+  `name`, `description`, `category` ni `is_active`. Un producto que el equipo desactive o renombre a mano **conserva ese estado** en el siguiente despliegue. La única excepción es la lista `RETIRED_PRODUCT_CODES`, que sí impone `is_active=false`.
+  En los parámetros existentes solo refresca `inventor_parameter_name` y añade al final las opciones nuevas; no toca etiquetas, valores por defecto ni límites. Para volver todos los parámetros del seed a sus valores originales: `python -m scripts.seed --refresh-parameters` (sobrescribe ediciones manuales de esos parámetros; ejecútalo a mano, no en el *pre-deploy*).
+  Lo que no esté definido en el seed (productos creados a mano con otro código) no se toca. Se comprobó una base sembrada con la versión anterior del seed y re-sembrada con la nueva: las 10 tablas quedaron idénticas. La prueba fue sobre una base de Compose, no sobre la de Railway.
 
 ### 5.3 Verificación
 
@@ -401,7 +402,7 @@ Sustituye `<frontend>` por el dominio público del frontend.
 | La sesión se pierde al recargar | El frontend sigue llamando a otro origen (variable de compilación vieja) o la cookie no llega | Pestaña de red del navegador: ¿a qué host va `/auth/refresh`? |
 | `429` en el registro o el inicio de sesión para todos los usuarios | `TRUSTED_PROXY_SECRET` ausente o distinto en el backend: el backend ignora `X-Forwarded-For` y todos comparten la IP del frontend. La prueba local lo reprodujo: el 6.º registro, incluso de otra IP, recibe 429 | Variables del `backend` y del `frontend`; el frontend solo avisa si **su** secreto falta |
 | Backend no arranca: error citando `TRUSTED_PROXY_SECRET` | Menos de 16 caracteres (32 en `production`) | Log del despliegue del backend |
-| Backend no arranca citando `EMAIL_API_KEY`, `S3_…` o `CORS_ALLOWED_ORIGINS` | Falta una variable obligatoria (los tres servicios del backend validan todo) | Log del despliegue |
+| Backend no arranca citando `EMAIL_API_KEY` o `S3_…` | Falta una variable obligatoria (los tres servicios del backend validan todo) | Log del despliegue |
 | La cotización termina `FAILED` con `CATALOG_NOT_PUBLISHED` | `CATALOG_REQUIRED_TEMPLATES` activo y no existe `catalog/current.json` en el bucket (¿bucket equivocado?) | `quotation-worker` |
 | `FAILED` con `CATALOG_ACCESS_DENIED` | Clave del bucket incorrecta o sin permisos. En la prueba local falló en unos segundos, sin reintentos | `quotation-worker`, `backend` |
 | `FAILED` con `CATALOG_MISCONFIGURED` o `TEMP_PDF_MISCONFIGURED` | Endpoint o bucket mal escritos, o estilo de URL equivocado (`S3_ADDRESSING_STYLE`) | `quotation-worker` |
