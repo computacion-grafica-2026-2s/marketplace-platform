@@ -24,6 +24,8 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 | P3c | [CAD, mock worker and email contracts](phase3/03-cad-and-email-contracts.md), [JSON Schemas](phase3/cad-contract/) | Task 11 |
 | P3d | [Error, retry, idempotency and security policy](phase3/04-reliability-and-security-policy.md) | Task 12 |
 | P4 | [Repositories and operations](phase4/01-repositories-and-operations.md), [`compose/`](../compose/), [env examples](../env-examples/) | Task 13 |
+| P4b | [Guía de despliegue en Railway](phase4/02-guia-despliegue-railway.md) (Spanish): services, variables per service, Brevo, bucket, catalog, order of operations, checklist | T13 |
+| P5d | [Local end-to-end run of the 3D catalog](phase5/04-local-run.md): Compose with the Railway architecture (no shared disk, same-origin proxy), test steps and findings | T9, T13 |
 | P5a | [3D model catalog contract](phase5/01-model-catalog-contract.md), [manifest schema](phase5/catalog-manifest.schema.json) and [examples](phase5/catalog-manifest.examples.json) | ADR-004 |
 | P5b | [Model delivery specification](phase5/02-model-delivery-spec.md) | ADR-004 |
 | P5c | [Guía de entrega de modelos para otros grupos](phase5/03-guia-entrega-modelos-grupos.md) (Spanish) | ADR-004 |

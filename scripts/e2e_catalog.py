@@ -4,8 +4,13 @@
 Solo usa la biblioteca estándar. Cada subcomando ejecuta un paso y escribe una línea "OK" o "FALLO" por
 comprobación; termina con código 1 si alguna falla. Nunca imprime credenciales ni URLs prefirmadas completas.
 
-Uso: e2e_catalog.py <paso> [opciones]. Variables: API_URL, MAILPIT_URL, FRONTEND_URL, S3_PUBLIC_ENDPOINT,
-S3_BUCKET, S3_READ_KEY_ID, S3_READ_SECRET, S3_REGION (ver e2e-catalog.sh, que las toma de compose/.env).
+Arquitectura de Railway (T13): el navegador y estos pasos hablan SOLO con el frontend (API_URL termina en /api/v1 del
+frontend), que reenvía al backend. El PDF temporal vive en el bucket (tmp/), sin disco compartido. Cada paso usa su propia
+IP de cliente (X-Forwarded-For, que el frontend reenvía y el backend acepta por TRUSTED_PROXY_SECRET), así el cupo de
+registro (5 por hora y por IP) no se agota entre pasos.
+
+Uso: e2e_catalog.py <paso> [opciones]. Variables: API_URL, DIRECT_API_URL, PROXY_SECRET, MAILPIT_URL, FRONTEND_URL,
+S3_PUBLIC_ENDPOINT, S3_BUCKET, S3_READ_KEY_ID, S3_READ_SECRET, S3_REGION (ver e2e-catalog.sh, que las toma de compose/.env).
 """
 
 from __future__ import annotations
@@ -24,16 +29,23 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zlib
 
-API = os.environ.get("API_URL", "http://localhost:8000/api/v1").rstrip("/")
-MAILPIT = os.environ.get("MAILPIT_URL", "http://localhost:8025").rstrip("/")
 FRONTEND = os.environ.get("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+API = os.environ.get("API_URL", f"{FRONTEND}/api/v1").rstrip("/")  # a través del proxy del frontend
+DIRECT_API = os.environ.get("DIRECT_API_URL", "http://localhost:8000/api/v1").rstrip("/")  # directo al backend
+PROXY_SECRET = os.environ.get("PROXY_SECRET", "")
+MAILPIT = os.environ.get("MAILPIT_URL", "http://localhost:8025").rstrip("/")
 S3_ENDPOINT = os.environ.get("S3_PUBLIC_ENDPOINT", "http://minio.localhost:9000").rstrip("/")
 S3_BUCKET = os.environ.get("S3_BUCKET", "catalog-local")
 S3_REGION = os.environ.get("S3_REGION", "us-east-1")
 S3_KEY = os.environ.get("S3_READ_KEY_ID", "")
 S3_SECRET = os.environ.get("S3_READ_SECRET", "")
+TMP_PREFIX = "tmp/"
 PASSWORD = "e2e-password-local-1"
+_STEP_NAME = sys.argv[1] if len(sys.argv) > 1 else "x"
+# IP de cliente de este paso (rango de documentación 198.51.100.0/24, RFC 5737): una distinta por paso.
+CLIENT_IP = os.environ.get("E2E_CLIENT_IP") or f"198.51.100.{20 + zlib.crc32(_STEP_NAME.encode()) % 200}"
 DESTINATION = {"country_code": "CO", "city": "Bogota", "postal_code": "110111", "address_line": "Calle 1 # 2-3"}
 EXPECTED_MODELS = 69  # 15 cajas + 36 exterior + 18 interior
 TERMINAL = {"SENT", "FAILED", "REQUIRES_REVIEW", "EXPIRED", "ACCEPTED"}
@@ -63,9 +75,12 @@ def check(step: str, cond: bool, msg: str, detail: str = "") -> bool:
 # ---------------------------------------------------------------- HTTP
 
 def http(method: str, url: str, *, body: object | None = None, token: str | None = None,
-         headers: dict[str, str] | None = None, timeout: int = 30, raw: bool = False, payload: bytes | None = None):
+         headers: dict[str, str] | None = None, timeout: int = 30, raw: bool = False, payload: bytes | None = None,
+         auto_xff: bool = True):
     """Return (status, headers, data). ``data`` is parsed JSON unless ``raw``; HTTP errors do not raise."""
     h = dict(headers or {})
+    if auto_xff and url.startswith(API) and not any(k.lower() == "x-forwarded-for" for k in h):
+        h["X-Forwarded-For"] = CLIENT_IP  # el frontend lo reenvía; el backend lo usa si confía en el proxy
     data = payload
     if body is not None:
         data = json.dumps(body).encode()
@@ -96,18 +111,19 @@ def s3_get(key: str, *, bucket: str | None = None, access: str | None = None, se
 
 
 def s3_request(method: str, key: str, *, body: bytes = b"", bucket: str | None = None, access: str | None = None,
-               secret: str | None = None):
-    """Petición S3 firmada con SigV4 (GET o PUT de un objeto). Devuelve (status, bytes)."""
+               secret: str | None = None, query: dict[str, str] | None = None, anonymous: bool = False):
+    """Petición S3 firmada con SigV4 (GET, PUT, DELETE de un objeto, o GET del bucket con ``query``). Devuelve (status, bytes)."""
     bucket = bucket or S3_BUCKET
     access, secret = access or S3_KEY, secret or S3_SECRET
     parsed = urllib.parse.urlparse(S3_ENDPOINT)
     host = parsed.netloc
-    path = "/" + urllib.parse.quote(f"{bucket}/{key}", safe="/")
+    path = "/" + urllib.parse.quote(f"{bucket}/{key}" if key else bucket, safe="/")
+    canonical_query = "&".join(f"{urllib.parse.quote(k, safe='')}={urllib.parse.quote(v, safe='')}" for k, v in sorted((query or {}).items()))
     now = dt.datetime.now(dt.timezone.utc)
     amz_date, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
     payload_hash = hashlib.sha256(body).hexdigest()
     canonical = "\n".join([
-        method, path, "",
+        method, path, canonical_query,
         f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n",
         "host;x-amz-content-sha256;x-amz-date", payload_hash,
     ])
@@ -121,9 +137,33 @@ def s3_request(method: str, key: str, *, body: bytes = b"", bucket: str | None =
     signature = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
     auth = (f"AWS4-HMAC-SHA256 Credential={access}/{scope}, "
             f"SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature={signature}")
-    status, _, data = http(method, f"{S3_ENDPOINT}{path}", raw=True, payload=body or None, headers={
-        "x-amz-date": amz_date, "x-amz-content-sha256": payload_hash, "Authorization": auth})
+    headers = {"x-amz-date": amz_date, "x-amz-content-sha256": payload_hash, "Authorization": auth}
+    if anonymous:
+        headers = {}
+    url = f"{S3_ENDPOINT}{path}" + (f"?{canonical_query}" if canonical_query else "")
+    status, _, data = http(method, url, raw=True, payload=body or None, headers=headers)
     return status, data
+
+
+def s3_list(prefix: str, *, bucket: str | None = None, access: str | None = None, secret: str | None = None):
+    """Claves bajo ``prefix`` (ListObjectsV2). Devuelve (status, [claves]); con status != 200 la lista va vacía."""
+    status, data = s3_request("GET", "", bucket=bucket, access=access, secret=secret,
+                              query={"list-type": "2", "prefix": prefix})
+    if status != 200:
+        return status, []
+    return status, re.findall(r"<Key>([^<]+)</Key>", data.decode("utf-8", "replace"))
+
+
+def wait_tmp_empty(step: str, label: str, timeout: int = 90, bucket: str | None = None) -> bool:
+    """El PDF temporal se borra del bucket tras SENT (trabajo CLEANUP_TEMP_PDF): espera a que tmp/ quede vacío."""
+    start, keys, status = time.time(), [], 0
+    while time.time() - start < timeout:
+        status, keys = s3_list(TMP_PREFIX, bucket=bucket)
+        if status == 200 and not keys:
+            break
+        time.sleep(2)
+    return check(step, status == 200 and not keys, f"{label}: tmp/ del bucket queda vacío ({round(time.time() - start, 1)} s)",
+                 f"HTTP {status}, quedan {len(keys)} objeto(s): {[k[-12:] for k in keys[:3]]}")
 
 
 def read_manifest() -> dict:
@@ -267,9 +307,13 @@ def glb_node_names(glb: bytes) -> tuple[bool, set[str], str]:
 
 def step_stack(_args) -> None:
     status, _, data = http("GET", f"{API}/health")
-    check("a", status == 200, "backend /health")
+    check("a", status == 200, "backend /health a través del proxy del frontend")
     status, _, data = http("GET", f"{API}/health/ready")
-    check("a", status == 200, "backend /health/ready (base de datos)", str(data))
+    check("a", status == 200, "backend /health/ready (base de datos) a través del proxy", str(data))
+    status, _, data = http("GET", f"{DIRECT_API}/health")
+    check("a", status == 200, "backend /health directo (puerto publicado solo en 127.0.0.1)", f"HTTP {status}")
+    status, hdrs, _ = http("GET", f"{FRONTEND}/api/v1/../x", raw=True)
+    check("a", status in (400, 404), "el proxy rechaza rutas con '..' (no llegan al backend)", f"HTTP {status}")
     status, _, _ = http("GET", f"{FRONTEND}/login", raw=True)
     check("a", status == 200, "frontend /login responde 200", f"HTTP {status}")
     status, _, data = http("GET", f"{MAILPIT}/api/v1/info")
@@ -345,6 +389,8 @@ def step_quotes(args) -> None:
             check("d", link in text and link in html, f"{label}: enlace al visor del navegador ({link})")
             if args.timings:
                 print(f"TIEMPO {code} {result['elapsed']} s")
+    # Sin disco compartido el PDF viajó por el bucket (tmp/); tras SENT el trabajo de limpieza lo borra.
+    wait_tmp_empty("c", "tras las 9 cotizaciones enviadas")
 
 
 def step_model(_args) -> None:
@@ -416,6 +462,8 @@ def step_drone(_args) -> None:
             check("f", hashlib.sha256(pdf).hexdigest() not in manifest_shas, "el PDF no viene del catálogo")
     else:
         fail("f", "no llegó el correo")
+    # El worker CAD sube el PDF al backend, que lo guarda en tmp/ del bucket; el worker de correo lo lee de ahí.
+    wait_tmp_empty("f", "tras el flujo del dron")
 
 
 def step_nocatalog(_args) -> None:
@@ -472,57 +520,196 @@ def step_partial(_args) -> None:
         return
     result = wait_quotation(token, data["id"])
     print(f"INFO   [e] cotización sin entrada en el manifiesto: estado {result.get('status')} motivo {result.get('failure_reason')} en {result.get('elapsed')} s")
-    check("e", result.get("status") in ("SENT", "FAILED", "REQUIRES_REVIEW"), "la cotización termina (no queda atascada)", f"estado {result.get('status')}")
-
-
-def step_empty(_args) -> None:
-    """(h) Catálogo encendido y bucket sin catalog/current.json."""
-    email, token = new_user("empty")
-    prods = products(token)
-    pid = prods["MUSIC_BOX_3D"]["id"]
-    cfg = {"diseno": "floral", "tamano": "mediano"}
-    status, _, data = http("POST", f"{API}/products/{pid}/model", token=token, body={"configuration": cfg})
-    print(f"INFO   [h] POST /model con bucket vacío: HTTP {status} {json.dumps(data)[:200]}")
-    check("h", status == 404, "POST /model: 404 (catálogo sin publicar = sin modelos)", f"HTTP {status}")
-    status, data = create_quotation(token, pid, cfg)
-    if not check("h", status == 202, "MUSIC_BOX_3D: POST /quotations 202", f"HTTP {status} {data}"):
-        return
-    result = wait_quotation(token, data["id"])
-    print(f"INFO   [h] cotización de caja musical con bucket vacío: estado {result.get('status')} motivo {result.get('failure_reason')} en {result.get('elapsed')} s")
-    check("h", result.get("status") == "SENT", "la caja musical sigue el flujo del worker mock y llega a SENT (comportamiento documentado)",
+    check("e", result.get("status") == "FAILED" and result.get("failure_reason") == "MODEL_NOT_FOUND",
+          "la cotización de una combinación sin entrada falla con MODEL_NOT_FOUND (no cae al mock)",
           f"estado {result.get('status')} motivo {result.get('failure_reason')}")
 
 
-def step_badcreds(_args) -> None:
-    """(i) Credenciales S3 incorrectas: la cotización falla de forma limpia."""
-    email, token = new_user("badcr")
-    prods = products(token)
-    pid = prods["MUSIC_BOX_3D"]["id"]
+def step_empty(_args) -> None:
+    """(f) Catálogo encendido, plantillas obligatorias y bucket sin catalog/current.json: falla de inmediato, sin worker mock."""
+    email, token = new_user("empty")
+    pid = products(token)["MUSIC_BOX_3D"]["id"]
     cfg = {"diseno": "floral", "tamano": "mediano"}
     status, _, data = http("POST", f"{API}/products/{pid}/model", token=token, body={"configuration": cfg})
-    print(f"INFO   [i] POST /model con credenciales incorrectas: HTTP {status} {json.dumps(data)[:200]}")
-    check("i", status in (502, 503), "POST /model falla con error de servicio, no con un 500 ni con datos", f"HTTP {status}")
+    print(f"INFO   [f2] POST /model con bucket vacío: HTTP {status} {json.dumps(data)[:200]}")
+    check("f2", status == 404, "POST /model: 404 (catálogo sin publicar = sin modelos)", f"HTTP {status}")
     status, data = create_quotation(token, pid, cfg)
-    print(f"INFO   [i] POST /quotations: HTTP {status}")
-    if status != 202:
-        check("i", False, "POST /quotations aceptó la solicitud", f"HTTP {status} {data}")
+    if not check("f2", status == 202, "MUSIC_BOX_3D: POST /quotations 202", f"HTTP {status} {data}"):
+        return
+    result = wait_quotation(token, data["id"], timeout=int(os.environ.get("E2E_FAST_FAIL_TIMEOUT", "60")))
+    print(f"INFO   [f2] caja musical con bucket vacío: estado {result.get('status')} motivo {result.get('failure_reason')} en {result.get('elapsed')} s")
+    check("f2", result.get("status") == "FAILED" and result.get("failure_reason") == "CATALOG_NOT_PUBLISHED",
+          "la cotización falla con CATALOG_NOT_PUBLISHED y no cae al worker mock",
+          f"estado {result.get('status')} motivo {result.get('failure_reason')}")
+    check("f2", result.get("elapsed", 999) <= 30, f"el fallo es inmediato ({result.get('elapsed')} s, tope 30 s)")
+    time.sleep(8)  # margen: si el worker mock hubiera tomado un trabajo, el correo llegaría ahora
+    check("f2", mailpit_message(email, data["id"], timeout=1) is None, "no se envió ningún correo (no hubo PDF del worker mock)")
+    status, _, data2 = http("GET", f"{API}/quotations/{data['id']}/status", token=token)
+    check("f2", status == 200 and data2.get("status") == "FAILED", "el estado sigue FAILED unos segundos después (no se recupera con el mock)")
+
+
+def step_badcreds(_args) -> None:
+    """(g) Credenciales S3 incorrectas: CATALOG_ACCESS_DENIED rápido, sin reintentos largos."""
+    email, token = new_user("badcr")
+    pid = products(token)["MUSIC_BOX_3D"]["id"]
+    cfg = {"diseno": "floral", "tamano": "mediano"}
+    status, _, data = http("POST", f"{API}/products/{pid}/model", token=token, body={"configuration": cfg})
+    print(f"INFO   [g] POST /model con credenciales incorrectas: HTTP {status} {json.dumps(data)[:200]}")
+    check("g", status in (502, 503), "POST /model falla con error de servicio, no con un 500 ni con datos", f"HTTP {status}")
+    status, data = create_quotation(token, pid, cfg)
+    print(f"INFO   [g] POST /quotations: HTTP {status}")
+    if not check("g", status == 202, "POST /quotations aceptó la solicitud", f"HTTP {status} {data}"):
         return
     result = wait_quotation(token, data["id"], timeout=int(os.environ.get("E2E_BADCREDS_TIMEOUT", "180")))
-    print(f"INFO   [i] estado final: {result.get('status')} motivo {result.get('failure_reason')} tras {result.get('elapsed')} s")
-    check("i", result.get("status") in ("FAILED", "REQUIRES_REVIEW"), "la cotización termina (no queda atascada)",
-          f"estado {result.get('status')}")
-    reason = result.get("failure_reason")
-    if reason == "CALCULATION_FAILED":
-        # Hallazgo backend: el error del bucket se reintenta como un fallo transitorio y el motivo queda genérico.
-        print("AVISO  [i] motivo genérico CALCULATION_FAILED: el motivo específico CATALOG_ACCESS_DENIED se pierde "
-              f"y la cotización tarda {result.get('elapsed')} s en fallar (reintentos del trabajo de cálculo)")
-    check("i", reason in ("CATALOG_ACCESS_DENIED", "CATALOG_MISCONFIGURED", "CALCULATION_FAILED"),
-          f"motivo de fallo sin datos del proveedor ({reason})")
+    print(f"INFO   [g] estado final: {result.get('status')} motivo {result.get('failure_reason')} tras {result.get('elapsed')} s")
+    check("g", result.get("status") == "FAILED", "la cotización termina FAILED (no queda atascada)", f"estado {result.get('status')}")
+    check("g", result.get("failure_reason") == "CATALOG_ACCESS_DENIED", "motivo CATALOG_ACCESS_DENIED (no el genérico CALCULATION_FAILED)",
+          f"motivo {result.get('failure_reason')}")
+    check("g", result.get("elapsed", 999) <= 30, f"falla sin reintentos largos ({result.get('elapsed')} s, tope 30 s)")
+
+
+def step_policy(_args) -> None:
+    """Política de la clave de ejecución: lee catalog/, escribe y borra solo tmp/, nada más."""
+    probe = f"{TMP_PREFIX}probe-{uuid.uuid4().hex[:8]}.txt"
+    status, _ = s3_get("catalog/current.json")
+    check("b", status == 200, "la clave de ejecución lee catalog/current.json", f"HTTP {status}")
+    status, _ = s3_request("PUT", probe, body=b"probe")
+    check("b", status == 200, "la clave de ejecución escribe en tmp/", f"HTTP {status}")
+    status, data = s3_get(probe)
+    check("b", status == 200 and data == b"probe", "la clave de ejecución lee de tmp/", f"HTTP {status}")
+    status, keys = s3_list(TMP_PREFIX)
+    check("b", status == 200 and probe in keys, "la clave de ejecución lista tmp/", f"HTTP {status}")
+    status, _ = s3_request("DELETE", probe)
+    check("b", status in (200, 204), "la clave de ejecución borra en tmp/", f"HTTP {status}")
+    status, _ = s3_request("PUT", "catalog/probe.txt", body=b"x")
+    check("b", status == 403, "la clave de ejecución NO puede escribir en catalog/", f"HTTP {status}")
+    status, _ = s3_request("PUT", "otro-lugar.txt", body=b"x")
+    check("b", status == 403, "la clave de ejecución NO puede escribir fuera de tmp/", f"HTTP {status}")
+    manifest = read_manifest()
+    status, _ = s3_request("DELETE", manifest["models"][0]["pdf"]["path"])
+    check("b", status == 403, "la clave de ejecución NO puede borrar objetos del catálogo", f"HTTP {status}")
+    status, _ = s3_list("catalog/")
+    check("b", status == 403, "la clave de ejecución NO puede listar catalog/", f"HTTP {status}")
+    status, _ = s3_request("GET", "catalog/current.json", anonymous=True)
+    check("b", status == 403, "sin clave, el bucket no se lee (privado)", f"HTTP {status}")
+    status, _ = s3_get("catalog/current.json", access="clave-falsa", secret="secreto-falso-0123")
+    check("b", status == 403, "una clave falsa recibe 403", f"HTTP {status}")
+
+
+def step_large(_args) -> None:
+    """(a) PDF grande: con EMAIL_MAX_ATTACHMENT_BYTES bajo sale por enlace de descarga, vía el proxy, y el enlace se limpia."""
+    limit = int(os.environ.get("EMAIL_MAX_ATTACHMENT_BYTES", "0"))
+    manifest = read_manifest()
+    big = max((m for m in manifest["models"] if m["template_id"] == "music-box"), key=lambda m: m["pdf"]["size_bytes"])
+    size = big["pdf"]["size_bytes"]
+    check("a", limit > 0 and size > limit, f"el PDF más grande de cajas musicales ({size} bytes) supera el tope de adjunto ({limit})")
+    email, token = new_user("large")
+    pid = products(token)["MUSIC_BOX_3D"]["id"]
+    status, data = create_quotation(token, pid, big["parameters"])
+    if not check("a", status == 202, f"PDF grande {big['key']}: POST /quotations 202", f"HTTP {status} {data}"):
+        return
+    qid = data["id"]
+    result = wait_quotation(token, qid)
+    if not check("a", result.get("status") == "SENT", f"llega a SENT en {result.get('elapsed')} s",
+                 f"estado {result.get('status')} motivo {result.get('failure_reason')}"):
+        return
+    found = mailpit_message(email, qid)
+    if not check("a", found is not None, "correo capturado en Mailpit"):
+        return
+    summary, detail = found
+    check("a", attachment_pdf(summary["ID"], detail) is None, "el correo NO trae el PDF adjunto (modo enlace de descarga)")
+    text = detail.get("Text") or ""
+    m = re.search(r"https?://[^\s\"'<>]+/api/v1/downloads/quotations/[0-9a-f-]+/pdf\?[^\s\"'<>]+", text)
+    if not check("a", m is not None, "el cuerpo trae el enlace de descarga del PDF"):
+        return
+    link = m.group(0).replace("&amp;", "&")
+    check("a", link.startswith(FRONTEND + "/api/v1/downloads/"), "el enlace apunta al frontend (el proxy lo sirve; no hace falta dominio público del backend)",
+          urllib.parse.urlparse(link).netloc)
+    status, hdrs, blob = http("GET", link, raw=True)
+    check("a", status == 200 and hdrs.get("Content-Type", "").startswith("application/pdf"), "el enlace descarga el PDF a través del proxy", f"HTTP {status}")
+    check("a", status == 200 and hashlib.sha256(blob).hexdigest() == big["pdf"]["sha256"], "SHA-256 del PDF descargado = manifiesto")
+    status, keys = s3_list(TMP_PREFIX)
+    check("a", status == 200 and len(keys) == 1, "mientras el enlace vive, tmp/ guarda exactamente el PDF", f"HTTP {status}, {len(keys)} objetos")
+    # El borrado se programa al caducar el enlace (DOWNLOAD_LINK_TTL_MINUTES, 1 minuto en esta corrida corta).
+    ttl = int(os.environ.get("DOWNLOAD_LINK_TTL_MINUTES", "60"))
+    wait_tmp_empty("a", "tras caducar el enlace", timeout=ttl * 60 + 120)
+    status, _, _ = http("GET", link, raw=True)
+    check("a", status == 404, "el enlace caducado responde 404", f"HTTP {status}")
+
+
+def register(ip: str | None, *, base: str = API, extra: dict[str, str] | None = None) -> tuple[int, dict]:
+    """POST /auth/register con un correo nuevo. Devuelve (HTTP, cabeceras)."""
+    h = dict(extra or {})
+    if ip is not None:
+        h["X-Forwarded-For"] = ip
+    email = f"e2e-lim-{uuid.uuid4().hex[:10]}@example.com"
+    status, hdrs, _ = http("POST", f"{base}/auth/register", body={"name": "E2E Limites", "email": email, "password": PASSWORD},
+                           headers=h, auto_xff=False)
+    return status, {k.lower(): v for k, v in dict(hdrs).items()}
+
+
+def step_limits(_args) -> None:
+    """(d) Límites por IP detrás del proxy. Parte de un backend recién reiniciado (limitador en memoria)."""
+    # 1) Una IP de cliente se agota; otra sigue pudiendo registrarse.
+    a, b = "203.0.113.10", "203.0.113.11"
+    codes = [register(a)[0] for _ in range(5)]
+    check("d", codes == [201] * 5, f"IP {a}: 5 registros seguidos a través del frontend -> {codes}")
+    status, hdrs = register(a)
+    check("d", status == 429, f"IP {a}: el 6.º registro recibe 429", f"HTTP {status}")
+    check("d", "retry-after" in hdrs, f"429 trae Retry-After ({hdrs.get('retry-after')} s)")
+    status, _ = register(b)
+    check("d", status == 201, f"IP {b}: sigue pudiendo registrarse mientras {a} está agotada (cupo por cliente)", f"HTTP {status}")
+    # 2) Solo cuenta el último elemento de X-Forwarded-For: anteponer otras IPs no da un cupo nuevo.
+    status, _ = register(f"1.2.3.4, 5.6.7.8, {a}")
+    check("d", status == 429, "anteponer IPs falsas a X-Forwarded-For no evita el límite (cuenta el último elemento)", f"HTTP {status}")
+    # 3) Un X-Real-IP falso no cambia la IP vista.
+    status, _ = register(a, extra={"X-Real-IP": "9.9.9.9"})
+    check("d", status == 429, "con X-Real-IP: 9.9.9.9 la IP agotada sigue agotada (se ignora)", f"HTTP {status}")
+    status, _ = register(b, extra={"X-Real-IP": "198.51.100.250"})
+    check("d", status == 201, f"con X-Real-IP falso, {b} sigue contando como {b} (2.º registro, sin agotar)", f"HTTP {status}")
+    # 4) Directo al backend (sin pasar por el frontend), sin el secreto: X-Forwarded-For se ignora.
+    codes = [register(f"192.0.2.{i}", base=DIRECT_API)[0] for i in range(1, 6)]
+    check("d", codes == [201] * 5, f"directo al backend con X-Forwarded-For distintos y sin secreto: 5 registros -> {codes}")
+    status, _ = register("192.0.2.99", base=DIRECT_API)
+    check("d", status == 429, "directo al backend: el 6.º registro con otra X-Forwarded-For recibe 429 (la cabecera se ignora)", f"HTTP {status}")
+    status, _ = register("192.0.2.100", base=DIRECT_API, extra={"X-Proxy-Secret": "secreto-equivocado-0123456789"})
+    check("d", status == 429, "directo al backend con un secreto equivocado: la cabecera se ignora", f"HTTP {status}")
+    # 5) Contraste: con el secreto correcto el backend sí cree en X-Forwarded-For (por eso el dominio público del backend debe retirarse).
+    if PROXY_SECRET:
+        status, _ = register("192.0.2.101", base=DIRECT_API, extra={"X-Proxy-Secret": PROXY_SECRET})
+        check("d", status == 201, "contraste: directo al backend CON el secreto correcto, X-Forwarded-For se acepta (nueva IP, 201)", f"HTTP {status}")
+
+
+def step_limits_peer(_args) -> None:
+    """(d) Sin X-Forwarded-For (backend recién reiniciado): quién cuenta como cliente."""
+    # Sin X-Forwarded-For el frontend (Next.js) usa como cliente la dirección que le habla (aquí la pasarela de Docker, 172.x.0.1),
+    # que es la MISMA que ve el backend en una conexión directa desde el anfitrión. Todos esos clientes comparten un cupo.
+    codes = [register(None, extra={"X-Real-IP": f"9.9.9.{i}"})[0] for i in range(1, 7)]
+    print(f"INFO   [d] 6 registros sin X-Forwarded-For y con X-Real-IP distinto: {codes}")
+    check("d", codes[:5] == [201] * 5 and codes[5] == 429,
+          "sin X-Forwarded-For todos cuentan como una sola IP (5 OK y 6.º 429): X-Real-IP no los separa", str(codes))
+    status, _ = register(None, base=DIRECT_API)
+    print(f"INFO   [d] registro directo al backend, sin cabeceras, justo después: HTTP {status} "
+          "(429 = misma IP que la vista por el frontend: la del anfitrión)")
+
+
+def step_noproxy(_args) -> None:
+    """(e) TRUSTED_PROXY_SECRET ausente en el backend y PROXY_SHARED_SECRET presente en el frontend (backend recién reiniciado)."""
+    codes = [register(f"203.0.113.{40 + i}")[0] for i in range(6)]
+    print(f"INFO   [e] 6 registros con X-Forwarded-For distintos a través del frontend: {codes}")
+    check("e", codes[:5] == [201] * 5, "los 5 primeros registros funcionan (no hay error por el secreto sobrante)", str(codes))
+    check("e", codes[5] == 429, "el 6.º recibe 429 aunque su X-Forwarded-For sea nuevo: el backend ignora la cabecera y cuenta una sola IP (la del frontend)", str(codes))
+    status, _, data = http("GET", f"{API}/health")
+    check("e", status == 200, "el resto de la API sigue funcionando (el secreto sobrante no rompe nada)", f"HTTP {status}")
+    # Un cliente legítimo distinto queda bloqueado por el cupo global: ese es el riesgo de olvidar el secreto en el backend.
+    status, _ = register("203.0.113.99")
+    check("e", status == 429, "un cliente nuevo también recibe 429: el límite por IP se volvió global", f"HTTP {status}")
 
 
 STEPS = {
-    "stack": step_stack, "catalog": step_catalog, "quotes": step_quotes, "model": step_model,
-    "drone": step_drone, "partial-prepare": step_partial_prepare, "partial": step_partial, "nocatalog": step_nocatalog, "empty": step_empty, "badcreds": step_badcreds,
+    "stack": step_stack, "catalog": step_catalog, "policy": step_policy, "quotes": step_quotes, "model": step_model,
+    "drone": step_drone, "partial-prepare": step_partial_prepare, "partial": step_partial, "nocatalog": step_nocatalog,
+    "empty": step_empty, "badcreds": step_badcreds, "large": step_large, "limits": step_limits, "limits-peer": step_limits_peer, "noproxy": step_noproxy,
 }
 
 
