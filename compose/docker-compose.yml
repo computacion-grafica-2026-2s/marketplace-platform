@@ -76,7 +76,12 @@ services:
       backend: { condition: service_started }
 
   frontend:
-    build: ../../marketplace-frontend
+    build:
+      context: ../../marketplace-frontend
+      # NEXT_PUBLIC_* is inlined at build time: env_file does not reach the browser bundle. Without this argument
+      # the image calls the Railway backend (the Dockerfile default).
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
     env_file: ./env/frontend.env
     ports:
       - "127.0.0.1:3000:3000"
