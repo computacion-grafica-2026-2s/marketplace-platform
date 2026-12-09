@@ -1,15 +1,19 @@
-// Prueba de navegador del catalogo 3D (T9). Uso: FRONTEND_DIR=../marketplace-frontend node scripts/e2e-browser.mjs
+// Prueba de navegador del catalogo 3D y de la sesion (T9 y T13).
+// Uso: FRONTEND_DIR=../marketplace-frontend FRONTEND_URL=http://localhost:3000 node scripts/e2e-browser.mjs
 // Requiere el stack de e2e-catalog.sh --keep, un Chromium de Playwright y node_modules del frontend (FRONTEND_DIR).
-// Capturas en SHOTS_DIR (por defecto /tmp/T9-shots). Ver docs/phase5/04-local-run.md.
+// El navegador y la API hablan SOLO con el frontend (proxy de /api/v1). Capturas en SHOTS_DIR (por defecto /tmp/T13-shots).
+// Ver docs/phase5/04-local-run.md.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 const require = createRequire(path.resolve(process.env.FRONTEND_DIR ?? "../marketplace-frontend", "package.json"));
 const { chromium } = require("@playwright/test");
-const API = "http://localhost:8000/api/v1";
-const FRONT = "http://localhost:3000";
-const SHOTS = process.env.SHOTS_DIR ?? "/tmp/T9-shots";
+const FRONT = (process.env.FRONTEND_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const API = `${FRONT}/api/v1`;
+const DIRECT_BACKEND_PORT = process.env.BACKEND_HOST_PORT ?? "8000"; // el navegador no debe tocarlo
+const SHOTS = process.env.SHOTS_DIR ?? "/tmp/T13-shots";
+const CLIENT_IP = process.env.E2E_CLIENT_IP ?? "198.51.100.250"; // el frontend la reenvia como X-Forwarded-For
 fs.mkdirSync(SHOTS, { recursive: true });
 let fails = 0;
 const ok = (m) => console.log("OK     [nav] " + m);
@@ -17,7 +21,7 @@ const fail = (m) => { fails++; console.log("FALLO  [nav] " + m); };
 const check = (c, m, d = "") => (c ? ok(m) : fail(m + (d ? " -> " + d : "")), c);
 
 async function api(path, opts = {}) {
-  const r = await fetch(API + path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers || {}) } });
+  const r = await fetch(API + path, { ...opts, headers: { "Content-Type": "application/json", "X-Forwarded-For": CLIENT_IP, ...(opts.headers || {}) } });
   return { status: r.status, data: await r.json().catch(() => null) };
 }
 const email = `e2e-nav-${crypto.randomBytes(4).toString("hex")}@example.com`;
@@ -35,11 +39,20 @@ const consoleErrors = [];
 const failedReqs = [];
 const modelPosts = [];
 const minioGets = [];
+const allRequests = [];
+const setCookies = [];
 page.on("console", (m) => { if (["error", "warning"].includes(m.type())) consoleErrors.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
 page.on("pageerror", (e) => consoleErrors.push("pageerror: " + String(e).slice(0, 300)));
 page.on("response", (r) => { if (r.status() >= 400) failedReqs.push(`HTTP ${r.status()} ${r.request().method()} ${r.url().split("?")[0]}`); });
 page.on("requestfailed", (r) => failedReqs.push(`${r.method()} ${r.url().split("?")[0]} ${r.failure()?.errorText}`));
+page.on("response", async (r) => {
+  if (r.url().startsWith(`${API}/auth/`)) {
+    const sc = (await r.headersArray().catch(() => [])).filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+    for (const v of sc) setCookies.push({ url: r.url(), status: r.status(), value: v });
+  }
+});
 page.on("request", (r) => {
+  allRequests.push(`${r.method()} ${r.url().split("?")[0]}`);
   if (r.method() === "POST" && r.url().endsWith("/model")) modelPosts.push(r.postData());
   if (r.url().includes("minio.localhost")) minioGets.push(r.url().split("?")[0]);
 });
@@ -81,6 +94,41 @@ await page.locator('button[type="submit"]').click();
 await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 }).catch(() => {});
 check(!page.url().includes("/login"), "inicio de sesión en el frontend", page.url());
 await page.screenshot({ path: `${SHOTS}/01-after-login.png` });
+
+// 1b) Sesión tras recargar (T13): la cookie de refresco la fija el host del frontend (a través del proxy), con Path=/api/v1/auth.
+const loginCookie = setCookies.find((c) => c.url === `${API}/auth/login`);
+check(!!loginCookie, "la respuesta de POST /auth/login (del origen del frontend) trae Set-Cookie", JSON.stringify(setCookies.map((c) => c.url)));
+if (loginCookie) {
+  const v = loginCookie.value;
+  console.log(`INFO   [nav] Set-Cookie del inicio de sesión (sin el valor): ${v.replace(/^(refresh_token)=[^;]*/, "$1=<oculto>")}`);
+  check(/^refresh_token=/.test(v), "la cookie se llama refresh_token");
+  check(/;\s*Path=\/api\/v1\/auth(;|$)/i.test(v), "Path=/api/v1/auth", v.replace(/=[^;]*/, "=<oculto>"));
+  check(/;\s*HttpOnly/i.test(v), "HttpOnly");
+  check(/;\s*SameSite=Lax/i.test(v), "SameSite=Lax");
+  check(!/;\s*Domain=/i.test(v), "sin atributo Domain (cookie solo del host que respondió)");
+}
+// La cookie solo es visible para URLs bajo su Path: se consulta con la URL de la ruta de refresco.
+const jar = await page.context().cookies(`${API}/auth/refresh`);
+const rc = jar.find((c) => c.name === "refresh_token");
+check(!!rc, "el navegador guardó la cookie refresh_token para el origen del frontend", JSON.stringify(jar.map((c) => c.name)));
+if (rc) {
+  check(rc.path === "/api/v1/auth" && rc.httpOnly && rc.sameSite === "Lax", "cookie del navegador: path /api/v1/auth, HttpOnly, SameSite=Lax", JSON.stringify({ path: rc.path, httpOnly: rc.httpOnly, sameSite: rc.sameSite }));
+  check(rc.domain === new URL(FRONT).hostname, `cookie del host del frontend (${rc.domain})`, rc.domain);
+}
+// Recarga completa: el token de acceso vive solo en memoria, así que la sesión depende de POST /auth/refresh con la cookie.
+const refreshCalls = [];
+page.on("response", (r) => { if (r.url() === `${API}/auth/refresh`) refreshCalls.push(r.status()); });
+await page.goto(`${FRONT}/quotations`);
+await page.waitForTimeout(1500);
+const urlBefore = page.url();
+refreshCalls.length = 0;
+await page.reload();
+await page.waitForLoadState("networkidle").catch(() => {});
+await page.waitForTimeout(2500);
+console.log(`INFO   [nav] tras recargar: ${page.url()} (antes ${urlBefore}); POST /auth/refresh -> ${JSON.stringify(refreshCalls)}`);
+check(!page.url().includes("/login"), "tras recargar la página sigue la sesión (no vuelve al inicio de sesión)", page.url());
+check(refreshCalls.includes(200), "la recarga llamó a POST /auth/refresh y respondió 200 (la cookie viajó por el proxy)", JSON.stringify(refreshCalls));
+await page.screenshot({ path: `${SHOTS}/01b-after-reload.png` });
 
 // 2) producto de caja musical con visor
 const firstModel = page.waitForResponse((r) => r.url().endsWith(`/products/${box.id}/model`), { timeout: 60000 }).catch(() => null);
@@ -142,10 +190,15 @@ const sd = await canvasStats("04-quotation-detail");
 check(sd.nonBgPct > 1 && sd.colors > 8, "el visor del detalle de la cotización muestra el modelo", JSON.stringify(sd));
 await page.screenshot({ path: `${SHOTS}/04-quotation-detail-page.png`, fullPage: true });
 
+// 4b) Todo el tráfico de API del navegador fue al origen del frontend, nunca al backend directo.
+const toBackend = allRequests.filter((x) => new RegExp(`://[^/]+:${DIRECT_BACKEND_PORT}/`).test(x));
+check(toBackend.length === 0, "el navegador no hizo ninguna petición directa al backend", toBackend.slice(0, 3).join(" | "));
+check(allRequests.some((x) => x.includes(`${API}/`)), `las peticiones de API van a ${API}`);
+
 // 5) consola y red
 const cors = consoleErrors.filter((e) => /cors|access-control|blocked/i.test(e));
 check(cors.length === 0, "sin errores de CORS en la consola", cors.join(" | "));
-console.log("INFO   [nav] peticiones con error: " + (failedReqs.join(" | ") || "ninguna"));
+console.log("INFO   [nav] peticiones con error: " + (failedReqs.join(" | ") || "ninguna") + " (un 401 de POST /auth/refresh antes de iniciar sesión es normal: aún no hay cookie)");
 check(!failedReqs.some((x) => /minio/.test(x)), "sin peticiones fallidas a MinIO", failedReqs.join(" | "));
 console.log("INFO   [nav] mensajes de consola (error/warning): " + (consoleErrors.length ? "\n  " + consoleErrors.join("\n  ") : "ninguno"));
 await browser.close();
