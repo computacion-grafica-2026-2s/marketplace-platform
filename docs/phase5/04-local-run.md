@@ -72,8 +72,8 @@ The variables of the Compose files (all have defaults):
 | `SEED_ADMIN_PASSWORD` | `local-dev-admin-password` | Used only by the `migrate` service: the seed refuses the placeholder and passwords shorter than 12 characters |
 
 `NEXT_PUBLIC_API_BASE_URL` is **gone**: the old build argument made the browser call the backend directly.
-`CORS_ALLOWED_ORIGINS` is still set in `compose/env/backend.env` because the backend requires the setting (it has no default), but the API
-no longer needs it.
+`CORS_ALLOWED_ORIGINS` is optional since backend PR #25 (empty by default means no origin is allowed) and the API no longer needs it.
+`compose/env/backend.env` may still carry it from older copies of the example: it is harmless.
 
 ### Running next to another stack
 
