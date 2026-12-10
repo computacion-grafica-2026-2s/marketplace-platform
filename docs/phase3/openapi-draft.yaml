@@ -91,8 +91,9 @@ paths:
   /products:
     get:
       tags: [products]
-      summary: List active sellable products (exactly the catalog shown on the dashboard)
+      summary: List active sellable products (public, no session; catalog fields only)
       operationId: listProducts
+      security: []
       responses:
         '200':
           description: Products
@@ -106,6 +107,7 @@ paths:
       tags: [products]
       summary: Product detail
       operationId: getProduct
+      security: []
       parameters: [{ $ref: '#/components/parameters/ProductId' }]
       responses:
         '200':
@@ -119,6 +121,7 @@ paths:
       tags: [products]
       summary: Parameter definitions used to render the configurator
       operationId: listProductParameters
+      security: []
       parameters: [{ $ref: '#/components/parameters/ProductId' }]
       responses:
         '200':
@@ -134,6 +137,7 @@ paths:
       tags: [products]
       summary: Validate and normalize a configuration without creating a quotation
       operationId: validateConfiguration
+      security: []
       parameters: [{ $ref: '#/components/parameters/ProductId' }]
       requestBody:
         required: true
