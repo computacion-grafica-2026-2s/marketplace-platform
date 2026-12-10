@@ -208,6 +208,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/QuotationStatus' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /quotations/{quotation_id}/confirm:
+    post:
+      tags: [confirmations]
+      summary: Confirm the order from the quotation page (idempotent). Requires the owner's session
+      description: >-
+        Same transaction and rules as the confirmation by emailed token (stock reservation, one order per
+        quotation, expiry, locks). It revokes the live confirmation token, so the emailed link afterwards
+        answers "already confirmed" with this order. The order confirmation email is sent as usual.
+      operationId: confirmQuotationOrder
+      parameters: [{ $ref: '#/components/parameters/QuotationId' }]
+      responses:
+        '200':
+          description: Order confirmed, or the existing order on a repeated request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Insufficient stock or invalid quotation status (error code in body)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /confirmations/{token}:
     get:
       tags: [confirmations]
@@ -731,6 +756,9 @@ components:
         created_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         order_id: { type: string, format: uuid, nullable: true }
+        can_confirm:
+          type: boolean
+          description: True when the owner can confirm now (status SENT, not expired, no order yet)
     QuotationPage:
       type: object
       properties:
