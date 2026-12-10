@@ -29,6 +29,7 @@ This repository (`marketplace-platform`) holds the architecture and design packa
 | P5a | [3D model catalog contract](phase5/01-model-catalog-contract.md), [manifest schema](phase5/catalog-manifest.schema.json) and [examples](phase5/catalog-manifest.examples.json) | ADR-004 |
 | P5b | [Model delivery specification](phase5/02-model-delivery-spec.md) | ADR-004 |
 | P5c | [Guía de entrega de modelos para otros grupos](phase5/03-guia-entrega-modelos-grupos.md) (Spanish) | ADR-004 |
+| P6a | [Modelos de la base de datos y por qué existen así](phase6/01-modelos-base-de-datos.md) (Spanish): las 21 tablas, relaciones, restricciones, seed, estados y diferencias con el diseño | T8 |
 | 99 | [Consistency review, risks, roadmap](99-review-risks-roadmap.md) | Task 14 |
 | AP | [Agent prompts and steering files for implementation](agent-prompts/README.md) | Handoff |
 
