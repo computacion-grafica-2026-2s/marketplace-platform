@@ -44,8 +44,8 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio-local-admin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-local-admin-secret}
       # MinIO has no per-bucket CORS (PutBucketCors is not implemented): CORS is a server setting.
-      # Only the frontend origin may read. Railway Buckets are configured differently (see docs/phase5/04-local-run.md).
-      MINIO_API_CORS_ALLOW_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      # Allow the configured origin and its common 127.0.0.1 alias for local browser access.
+      MINIO_API_CORS_ALLOW_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:3000},http://127.0.0.1:${FRONTEND_HOST_PORT:-3000}"
     ports:
       - "127.0.0.1:${MINIO_API_PORT:-9000}:${MINIO_API_PORT:-9000}"   # S3 API (presigned URLs)
       - "[::1]:${MINIO_API_PORT:-9000}:${MINIO_API_PORT:-9000}"       # same port on IPv6 loopback: the host resolves minio.localhost to ::1 first
@@ -125,6 +125,8 @@ services:
   backend:
     environment: *catalog-env
     volumes: !reset []
+    depends_on:
+      catalog-builder: { condition: service_completed_successfully }
   quotation-worker:
     environment: *catalog-env
     volumes: !reset []
