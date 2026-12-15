@@ -45,6 +45,16 @@ def main(base_path: str, cat_path: str) -> int:
     cat = json.load(open(cat_path))
     check_proxy(base, "base")
     check_proxy(cat, "catalog")
+    builder_dependency = cat["services"]["backend"].get("depends_on", {}).get("catalog-builder", {})
+    if builder_dependency.get("condition") != "service_completed_successfully":
+        err("catalog: backend must wait for catalog-builder to publish the catalog")
+    cors_origins = set(env(cat, "minio").get("MINIO_API_CORS_ALLOW_ORIGIN", "").split(","))
+    frontend_origin = env(cat, "backend").get("APP_BASE_URL", "")
+    frontend_ports = cat["services"]["frontend"].get("ports") or []
+    frontend_port = str(frontend_ports[0].get("published", "3000")) if frontend_ports else "3000"
+    for origin in (frontend_origin, f"http://127.0.0.1:{frontend_port}"):
+        if origin not in cors_origins:
+            err(f"catalog: MinIO CORS must allow the frontend origin {origin!r}")
     # Base keeps the shared directory volume (no bucket needed): document-by-test that it is the ONLY thing shared.
     mounts = [m["source"] for svc in APP for m in base["services"][svc].get("volumes") or []]
     if sorted(mounts) != ["cad-temp"] * 3:

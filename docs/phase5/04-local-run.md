@@ -15,7 +15,7 @@ procedure is the [Railway deployment guide](../phase4/02-guia-despliegue-railway
 |---|---|---|
 | `minio` | S3 API and web console. Bucket CORS is a server setting (see below). | `MINIO_API_PORT` 9000, `MINIO_CONSOLE_PORT` 9001 |
 | `minio-init` | One-shot. Creates three buckets (`catalog-local`, `catalog-empty`, `catalog-partial`), the `app-runtime` policy and its key (see "Runtime key policy"). | none |
-| `catalog-builder` | One-shot. `catalog-builder build --group all`, `verify`, `upload` against MinIO with the admin key. 69 models. | none |
+| `catalog-builder` | One-shot. `catalog-builder build --group all`, `verify`, `upload` against MinIO with the admin key. 57 models. | none |
 | `backend`, `quotation-worker`, `email-worker` | Same as the main file, plus the catalog settings, `TEMP_PDF_STORE=s3` and **no volume** (see "No shared disk"). | `BACKEND_HOST_PORT` 8000 (backend only) |
 | `frontend` | Next.js. No build argument: the browser uses the page's own origin and the server proxies `/api/v1/*` to `BACKEND_INTERNAL_URL`. | `FRONTEND_HOST_PORT` 3000 |
 | `mailpit` | Captures the e-mail. UI and API. | `MAILPIT_UI_PORT` 8025, `MAILPIT_SMTP_PORT` 1025 |
@@ -26,6 +26,9 @@ Sibling repositories must sit next to this one: `../marketplace-backend`, `../ma
 `../marketplace-cad-worker`. The 15 music box STEP files are read from `CATALOG_STEP_DIR`
 (default `../../planos/cajas_musicales` relative to `compose/`, that is `<workspace>/planos/cajas_musicales`). They are
 mounted read-only and never copied into the repository.
+
+The backend waits for `catalog-builder` to finish successfully before starting. On a first run, generation and upload can take several
+minutes; this prevents the API from caching an empty catalog while `catalog/current.json` is not published yet.
 
 ## Prerequisites
 
@@ -57,7 +60,7 @@ The variables of the Compose files (all have defaults):
 | `PROXY_SHARED_SECRET` | `local-dev-proxy-secret-0123456789` | Local development secret of the frontend proxy. The backend and workers get the same value as `TRUSTED_PROXY_SECRET` |
 | `TRUSTED_PROXY_SECRET` | the proxy secret | Optional override for the backend side only; set it empty to switch trust off (the e2e script does it to observe that case) |
 | `BACKEND_INTERNAL_URL` | `http://backend:8000` | Where the frontend server proxies `/api/v1/*` |
-| `FRONTEND_ORIGIN` | `http://localhost:3000` | The only origin MinIO allows for CORS, and the base of the links in the e-mail (`APP_BASE_URL`). Must match the frontend port |
+| `FRONTEND_ORIGIN` | `http://localhost:3000` | Browser origin and base of the links in e-mail (`APP_BASE_URL`). MinIO also allows `http://127.0.0.1:<FRONTEND_HOST_PORT>` for local access |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | local values | Admin key. Used only by the builder and by the test preparing the partial bucket |
 | `S3_APP_ACCESS_KEY_ID`, `S3_APP_SECRET_ACCESS_KEY` | `app-runtime` and a local value | Runtime key created by `minio-init` (policy below) |
 | `S3_ENDPOINT` | `http://minio.localhost:${MINIO_API_PORT}` | Endpoint the backend reads and **signs** with (see below) |
@@ -148,7 +151,7 @@ quota (5 per hour per IP, in memory) is not exhausted across steps. Steps, in th
 | Step | Checks |
 |---|---|
 | a (stack) | Stack up: backend `/health` and `/health/ready` through the proxy and direct, the proxy rejects `..` paths, frontend, Mailpit, MinIO. Backend and both workers mount **no volume** and the local temporary directory stays empty |
-| b (catalog, policy) | Builder exit code 0; `catalog/current.json`; manifest with 69 models (15 + 36 + 18); size and SHA-256 of a sample of objects; the runtime key policy (above) |
+| b (catalog, policy) | Builder exit code 0; `catalog/current.json`; manifest with 57 models (15 + 36 + 6); size and SHA-256 of a sample of objects; the runtime key policy (above) |
 | c, d (quotes) | One quotation for each of `MUSIC_BOX_3D`, `EXTERIOR_TABLE_3D`, `INTERIOR_DESK_3D`, three combinations each, up to `SENT`; the Mailpit message carries the PDF whose SHA-256 equals the manifest, with `/3D` annotation and U3D stream; the body has "Cómo ver el modelo 3D" and the browser link; afterwards `tmp/` of the bucket is empty |
 | e (model) | `POST /products/{id}/model`: presigned URLs, GLB downloaded from the host, GLB node names equal `parts`, CORS for the frontend origin and none for another origin, preflight; 404 `MODEL_NOT_AVAILABLE` for a product without model and for a valid combination missing from a manifest (the manifest case ends the quotation `FAILED` with `MODEL_NOT_FOUND`) |
 | f (drone) | `DRONE_CHASSIS` follows the CAD mock flow to `SENT`; the mock uploads the PDF to the backend, which stores it in `tmp/`, and the email worker reads it from there; `tmp/` ends empty |
@@ -225,8 +228,8 @@ Railway the bucket endpoint is public, so a single `S3_ENDPOINT` works.
 The viewer downloads the GLB from the bucket with `fetch`, so the bucket must answer the origin of the frontend.
 
 - **MinIO** has no per-bucket CORS (`PutBucketCors` is not implemented). CORS is the server setting
-  `MINIO_API_CORS_ALLOW_ORIGIN`, set here to `FRONTEND_ORIGIN`. Verified: `Access-Control-Allow-Origin` is returned for that
-  origin only, and the `OPTIONS` preflight answers 204.
+  `MINIO_API_CORS_ALLOW_ORIGIN`, set here to `FRONTEND_ORIGIN` and the matching `127.0.0.1` origin for local access. Other
+  origins remain blocked; the `OPTIONS` preflight answers 204.
 - **Railway Buckets**: the [documentation](https://docs.railway.com/storage-buckets/uploading-serving) shows `aws s3api put-bucket-cors`
   against the bucket endpoint (its example allows `PUT` and `POST` for uploads from a browser). Whether it also works for `GET` and `HEAD` and answers
   as expected is **unverified**: this run could not test it. The deployment guide has the command and the pending decision if it fails.
